@@ -11,6 +11,10 @@ import { ConversationBadge } from '@/components/ui/ConversationBadge';
 import { CommentAuthor } from '@/components/ui/CommentAuthor';
 import { Pagination } from '@/components/ui/Pagination';
 import styles from './opinion.module.scss';
+import AnalysisDateControls, {AnalysisDateMode} from '@/components/analytics/AnalysisDateControls';
+import TemporalDetail from '@/components/analytics/TemporalDetail';
+import ReactionOpinion from '@/components/analytics/ReactionOpinion';
+import {DateRange,EMPTY_RANGE,monthRange} from '@/lib/periods';
 
 const sourceLabels: Record<string, string> = { transcript: 'Transcripción aportada', summary: 'Resumen aportado', post_text: 'Texto de la publicación', missing: 'Video sin transcripción; se usa el texto disponible' };
 const emptyContext: PublicationContext = { title: '', caption: '', summary: '', transcript: '', ready: false, is_video: false, source: 'missing' };
@@ -32,6 +36,9 @@ function OpinionContent() {
   };
   const authReady = useHydrated();
   const [month, setMonth] = useState('all');
+  const [range,setRange]=useState<DateRange>(EMPTY_RANGE);
+  const [dateMode,setDateMode]=useState<AnalysisDateMode>('range');
+  function applyRange(value:DateRange){setDateMode('range');setRange(value);setMonth('all');setOffset(0);}
   const [stance, setStance] = useState('');
   const [theme, setTheme] = useState('');
   const [search, setSearch] = useState('');
@@ -55,13 +62,13 @@ function OpinionContent() {
   const requestSequence = useRef(0);
   const [topic, narrative] = theme.split('|');
   const contextDirty = Boolean(postId && (context.summary !== savedContext.summary || context.transcript !== savedContext.transcript));
-  const hasFilters = Boolean(postId || month !== 'all' || stance || theme || search);
+  const hasFilters = Boolean(postId || range.date_from || range.date_to || month !== 'all' || stance || theme || search);
   const selectedPost = posts.find(post => post.id === postId);
   const automatic = data?.automatic_analysis && data.ai_available;
   const automaticRunning = automatic && (data.analysis_status === 'queued' || data.analysis_status === 'running');
 
   function clearFilters() {
-    setPostId(''); setMonth('all'); setStance(''); setTheme(''); setSearch(''); setDebouncedSearch(''); setOffset(0); setNotice('');
+    setPostId(''); setMonth('all'); setRange(EMPTY_RANGE); setStance(''); setTheme(''); setSearch(''); setDebouncedSearch(''); setOffset(0); setNotice('');
   }
 
   function showComments(filter: string) {
@@ -89,10 +96,10 @@ function OpinionContent() {
   useEffect(() => {
     if (!authReady) return;
     const controller = new AbortController();
-    API.conversation.getPostOptions(month, controller.signal).then(setPosts)
+    API.conversation.getPostOptions(month, controller.signal,{date_from:range.date_from,date_to:range.date_to}).then(setPosts)
       .catch(failure => {if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'No se pudieron consultar las publicaciones.');});
     return () => controller.abort();
-  }, [authReady, month]);
+  }, [authReady, month,range.date_from,range.date_to]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -121,7 +128,7 @@ function OpinionContent() {
   }, [authReady]);
 
   useEffect(() => {
-    API.meta.getMonths().then(setMonths).catch(() => setMonths([{ key: 'all', label: 'Todos los meses' }]));
+    API.conversation.getMonths().then(setMonths).catch(() => setMonths([{ key: 'all', label: 'Todos los meses' }]));
   }, []);
 
   useEffect(() => {
@@ -134,13 +141,15 @@ function OpinionContent() {
 
   const params = useCallback(() => {
     const value = new URLSearchParams({ month, offset: String(offset), limit: String(pageSize) });
+    if(range.date_from)value.set('date_from',range.date_from);
+    if(range.date_to)value.set('date_to',range.date_to);
     if (postId) value.set('post_id', postId);
     if (stance) value.set('stance', stance);
     if (topic) value.set('topic', topic);
     if (narrative) value.set('narrative', narrative);
     if (debouncedSearch) value.set('search', debouncedSearch);
     return value;
-  }, [month, offset, pageSize, postId, stance, topic, narrative, debouncedSearch]);
+  }, [month, offset, pageSize, postId, stance, topic, narrative, debouncedSearch,range.date_from,range.date_to]);
 
   useEffect(() => {
     if (!authReady) return;
@@ -188,7 +197,7 @@ function OpinionContent() {
   async function analyze() {
     setBusy(true); setError(''); setNotice('');
     try {
-      const job = await API.conversation.startAnalysis({month, ...(postId ? {post_id: postId} : {}), include_review: true});
+      const job = await API.conversation.startAnalysis({month,...(range.date_from?{date_from:range.date_from}:{}),...(range.date_to?{date_to:range.date_to}:{}), ...(postId ? {post_id: postId} : {}), include_review: true});
       setAnalysisJob(job); setNotice('Análisis iniciado. Recorrerá todos los pendientes y dudosos del período y la publicación seleccionados, aunque salgas de esta pantalla.');
     } catch (e) { setError(e instanceof Error ? e.message : 'No se pudo completar el análisis.'); }
     finally { setBusy(false); }
@@ -214,13 +223,15 @@ function OpinionContent() {
       <header className={styles.header}>
         <div><span className={styles.eyebrow}>CENTRO DE ANÁLISIS DE COMENTARIOS</span><h1>Opinión sobre Johan</h1>
           <span className={styles.source}>Fuente actual: Facebook{data?.analysis_model && <> · IA integrada: {data.analysis_model}</>}</span></div>
-        <div className={styles.actions}>
+        {dateMode==='range'&&<div className={styles.actions}>
           <button className="btn-secondary" type="button" disabled={busy || loading} onClick={() => setRevision(r => r + 1)}><RefreshCw size={16} /> Actualizar</button>
           <button className="btn-primary" type="button" disabled={busy || loading || contextLoading || contextDirty || !data?.ai_available || !readyToAnalyze || automaticRunning || Boolean(analysisRunning)} onClick={analyze}><Sparkles size={18} /> {analysisRunning ? 'Análisis completo en curso…' : 'Analizar pendientes y dudosos'}</button>
-        </div>
+        </div>}
       </header>
 
-      {data && <div className={styles.actionHint} role="status">
+      {dateMode==='compare'&&<section className={styles.filters} aria-label="Publicación para comparar"><label>Publicación<select value={postId} onChange={e=>setPostId(e.target.value)}><option value="">Todas las publicaciones</option>{posts.map(p=><option key={p.id} value={p.id}>{p.title}</option>)}</select></label></section>}
+      <AnalysisDateControls mode={dateMode} onModeChange={setDateMode} value={range} onChange={applyRange} postId={postId}/>
+      {dateMode==='range'&&data && <div className={styles.actionHint} role="status">
         <strong>{analysisStatus(data)}</strong>{' '}
         {readyToAnalyze.toLocaleString('es-CO')} pendientes o dudosos para analizar. El botón recorre toda la selección; no se limita a la página visible ni a 20 comentarios.
         <p>La IA usa el texto de la publicación, el comentario y la respuesta anterior. La falta de transcripción no bloquea una postura explícita. Los casos realmente ambiguos se conservan para revisión.</p>
@@ -231,7 +242,7 @@ function OpinionContent() {
         <div className={styles.sectionTitle}><strong>{analysisRunning ? 'Clasificando comentarios con la IA' : 'Último análisis de comentarios'}</strong><span><b>{analysisPercent.toLocaleString('es-CO', {maximumFractionDigits: 1})} %</b> · {analysisCompleted.toLocaleString('es-CO')} de {analysisJob.progress.total != null ? analysisTotal.toLocaleString('es-CO') : '…'} procesados</span></div>
         <p>GPT‑4o mini clasifica los comentarios pendientes y dudosos en apoyos, críticas o mensajes sin postura; conserva los ya clasificados. El porcentaje indica el avance de este trabajo, no la exactitud de la IA.</p>
         <p>{analysisJob.error || analysisJob.progress.detail || analysisJob.result?.detail}</p>
-        <p>Alcance del trabajo: {analysisJob.progress.filters?.month && analysisJob.progress.filters.month !== 'all' ? analysisJob.progress.filters.month : 'Todos los meses'} · {analysisJob.progress.filters?.post_id ? 'Publicación seleccionada al iniciar' : 'Todas las publicaciones'}.</p>
+        <p>Alcance del trabajo: {analysisJob.progress.filters?.date_from || analysisJob.progress.filters?.date_to ? `${analysisJob.progress.filters?.date_from || 'Inicio'} → ${analysisJob.progress.filters?.date_to || 'Último dato'}` : analysisJob.progress.filters?.month && analysisJob.progress.filters.month !== 'all' ? analysisJob.progress.filters.month : 'Todos los meses'} · {analysisJob.progress.filters?.post_id ? 'Publicación seleccionada al iniciar' : 'Todas las publicaciones'}.</p>
         {analysisJob.progress.model && <p>Modelo de este trabajo: {analysisJob.progress.model}</p>}
         {analysisTotal > 0 && <><progress max={analysisTotal} value={analysisCompleted} aria-label="Avance de clasificación de comentarios" aria-valuetext={`${analysisPercent.toFixed(1)} % completado`} /><p>{Math.max(0, analysisTotal - analysisCompleted).toLocaleString('es-CO')} comentarios restantes en este trabajo.</p></>}
         <p>{analysisJob.progress.classified ?? 0} clasificados · {analysisJob.progress.uncertain ?? 0} necesitan revisión{analysisJob.progress.failed ? ` · ${analysisJob.progress.failed} pendientes por respuesta incompleta del proveedor` : ''}.</p>
@@ -244,8 +255,9 @@ function OpinionContent() {
       {error && <div className={styles.error} role="alert">{error}</div>}
       {notice && <div className={styles.notice} role="status">{notice}</div>}
 
+      <div hidden={dateMode!=='range'}>
       <section className={styles.filters} id="opinion-filters" aria-label="Filtrar opinión sobre Johan">
-        <label>Período<select value={month} disabled={busy} onChange={e => { setMonth(e.target.value); setPostId(''); setOffset(0); setTheme(''); }}><option value="all">Todos los meses</option>{months.filter(m => m.key !== 'all').map(m => <option key={m.key} value={m.key}>{m.label}</option>)}</select></label>
+        <label>Período<select value={month} disabled={busy} onChange={e => { setMonth(e.target.value); setRange(monthRange(e.target.value)); setPostId(''); setOffset(0); setTheme(''); }}><option value="all">Todos los meses</option>{months.filter(m => m.key !== 'all').map(m => <option key={m.key} value={m.key}>{m.label}</option>)}</select></label>
         <label>Publicación<select value={postId} disabled={busy} onChange={e => { setPostId(e.target.value); setOffset(0); setTheme(''); setNotice(''); }}><option value="">Todas las publicaciones</option>{posts.map(p => <option key={p.id} value={p.id}>{p.title}</option>)}</select></label>
         <label>Buscar comentario<div className={styles.search}><Search size={16} /><input value={search} maxLength={200} onChange={e => setSearch(e.target.value)} placeholder="Ej. solo critica, robos, vías…" /></div></label>
       </section>
@@ -259,8 +271,10 @@ function OpinionContent() {
           <span>{card.title}</span><strong>{loading ? '…' : card.value ?? '—'}</strong><small>{card.detail}</small><span className={styles.metricAction}>Ver comentarios <ArrowRight size={15} /></span>
         </button>)}
       </div>
-      <div className={styles.caption}>Los indicadores y temas corresponden al período y la publicación seleccionados. Apoyos y críticas excluyen comentarios pendientes o ambiguos. Se muestran {summary?.captured ?? '—'} capturados de {summary?.reported ?? '—'} reportados por Meta; las cifras pueden diferir por respuestas y disponibilidad.</div>
+      <div className={styles.caption}>Los indicadores y temas corresponden a las fechas de los comentarios y a la publicación seleccionada. Los conteos reportados por Meta son acumulados por publicación, no actividad fechada del rango. Apoyos y críticas excluyen comentarios pendientes o ambiguos. Se muestran {summary?.captured ?? '—'} capturados de {summary?.reported ?? '—'} reportados por Meta; las cifras pueden diferir por respuestas y disponibilidad.</div>
 
+      {data?.timeline&&<TemporalDetail key={'timeline-'+range.date_from+range.date_to} data={{...data.timeline,unknown_dates:data.period?.unknown_dates}} onPeriodChange={applyRange}/>}
+      <ReactionOpinion key={'reactions-'+range.date_from+range.date_to+postId} range={range} postId={postId}/>
       <section className={styles.explainer}>
         <MessageSquare size={22} /><div><strong>Rabia por el problema puede ser apoyo a la denuncia.</strong><p>“Sí, es verdad, las ratas de este pueblo solamente roban” puede expresar enojo y darle la razón a Johan cuando denuncia inseguridad. La emoción y la postura se leen por separado.</p></div>
       </section>
@@ -307,6 +321,7 @@ function OpinionContent() {
             <Pagination label="Paginación inferior de comentarios" page={Math.floor(offset / pageSize) + 1} pageSize={pageSize} total={data?.total ?? 0} disabled={loading || busy} onPageChange={changePage} />
           </section>
         </div>
+      </div>
       </div>
     </div>
   );

@@ -1,0 +1,11 @@
+.panel { min-width: 0; width: 100%; padding: 20px; margin-block: 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--bg-card); color: var(--text-primary); h2 { margin: 0 0 10px; font-size: 1.15rem; } p { color: var(--text-secondary); font-size: .85rem; line-height: 1.6; margin-block: 10px; overflow-wrap: anywhere; } label { display: grid; gap: 6px; min-width: 0; font-size: .85rem; } input,select,textarea { min-width: 0; max-width: 100%; min-height: 44px; padding: 10px; color: var(--text-primary); border: 1px solid var(--border-input); background: var(--bg-input); border-radius: 8px; font: inherit; } textarea { width: 100%; resize: vertical; } }
+.controls { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; min-width: 0; margin-block: 10px; button { min-height: 44px; max-width: 100%; white-space: normal; } h2 { flex: 1; min-width: min(100%,220px); } }
+.scroll { min-width: 0; max-width: 100%; overflow-x: auto; table { width: 100%; min-width: 670px; border-collapse: collapse; text-align: left; font-size: .82rem; } th,td { padding: 12px; border-bottom: 1px solid var(--border); vertical-align: top; } th { color: var(--text-muted); } }
+.metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-block: 16px; > div { border: 1px solid var(--border); border-radius: 10px; padding: 12px; min-width: 0; } strong { display: block; font-size: 1.5rem; } }
+.review { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 16px; h3 { font-size: 1rem; overflow-wrap: anywhere; } a { color: var(--text-link); } }
+.embedded { min-width: 0; }
+.modeSwitch { display: flex; flex-wrap: wrap; gap: 8px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--border); button { min-height: 44px; white-space: normal; } }
+.comparisonControls label { flex: 0 1 230px; width: 230px; }
+.selection { margin-block: 18px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; min-width: 0; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; button { min-height: 44px; max-width: 100%; white-space: normal; gap: 12px; } }
+@media(max-width:600px) { .panel { padding: 14px; } .controls label { flex: 1 1 130px; } .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); } }

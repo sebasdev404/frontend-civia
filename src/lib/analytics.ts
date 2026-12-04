@@ -1,8 +1,11 @@
 export interface AnalyticsOverview {
+  period?: {date_from:string|null;date_to:string|null;comment_basis:string;case_basis:string;publication_basis:string};
+  timeline?: import('@/lib/periods').TemporalData;
   generated_at: string;
   data_updated_at: string | null;
   scope: string;
   cases: {
+    unknown_dates?: number;
     stored: number; total: number; duplicates_excluded: number; open: number; pending: number;
     in_progress: number; resolved: number; no_request: number; critical_open: number;
     priority_open: number; source_needs_review: number;

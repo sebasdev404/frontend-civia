@@ -9,6 +9,10 @@ import {
   RotateCcw, Radio, X, MapPin, MessageSquare, CheckCircle2, ChevronDown
 } from 'lucide-react';
 import { API } from '@/lib/api/client';
+import PeriodFilter from '@/components/analytics/PeriodFilter';
+import TemporalDetail from '@/components/analytics/TemporalDetail';
+import {DateRange,EMPTY_RANGE,TemporalData,periodParams} from '@/lib/periods';
+import periodStyles from '@/components/analytics/PeriodAnalysis.module.scss';
 
 const INITIAL_INCIDENTS: MapIncident[] = [];
 
@@ -28,8 +32,14 @@ const ZONE_COORDINATES: Record<string, { center: [number, number]; zoom: number 
 };
 
 export default function MapPage() {
+  const [range,setRange]=useState<DateRange>(EMPTY_RANGE);
+  const [unlocatedPage,setUnlocatedPage]=useState(0);
+  const [reportData,setReportData]=useState<{summary:{located_comments:number;unlocated_comments:number;unknown_dates:number;exact_coordinates_verified:number;without_case:number};unlocated:{id:string;title:string;description:string;date_time:string|null;source_url:string|null;reason:string;category:string;case_id:string|null}[];unlocated_total:number;timeline:TemporalData}|null>(null);
+  const [mapLoading,setMapLoading]=useState(false);
   const [incidents, setIncidents] = useState<MapIncident[]>(INITIAL_INCIDENTS);
   const [search, setSearch] = useState('');
+  const [mapSearch,setMapSearch]=useState('');
+  useEffect(()=>{const timer=setTimeout(()=>{setMapSearch(search);setUnlocatedPage(0);},300);return()=>clearTimeout(timer);},[search]);
   const [selectedPriority, setSelectedPriority] = useState<string>('all');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedSource, setSelectedSource] = useState<string>('all');
@@ -82,14 +92,21 @@ export default function MapPage() {
     if (match) setSelectedIncident(match);
   };
 
-  // Carga inicial en vivo desde backend PostgreSQL / API
   useEffect(() => {
     let isMounted = true;
+    const controller=new AbortController();
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- External filters invalidate the previous server snapshot.
+    setMapLoading(true);setMapError('');setIncidents([]);setSelectedIncident(null);
     async function loadIncidents() {
       try {
-        const data = await API.map.getIncidents();
+        const params=periodParams({date_from:range.date_from,date_to:range.date_to});params.set('unlocated_offset',String(unlocatedPage*30));
+        if(mapSearch)params.set('search',mapSearch);
+        const response = await API.map.getReports(params,controller.signal);
+        const data=response.items;
+        if(isMounted)setReportData(response);
         if (isMounted && Array.isArray(data)) {
           const parsed: MapIncident[] = data.map((item: MapIncident & {reports_count?:number;date_time?:string;is_new?:boolean}) => ({
+            ...item,
             id: item.id,
             lat: item.lat,
             lng: item.lng,
@@ -103,18 +120,18 @@ export default function MapPage() {
             zone: item.zone,
             status: item.status,
             reportsCount: item.reports_count || item.reportsCount || 1,
-            dateTime: item.date_time || item.dateTime || 'Reciente',
+            dateTime: item.date_time || item.dateTime || 'Sin fecha confirmada',
             isNew: item.is_new,
           }));
           setIncidents(parsed);
         }
-      } catch (err) {
-        setMapError('No se pudo actualizar el mapa. Reintenta recargando la página.');
-      }
+      } catch {
+        if(isMounted)setMapError('No se pudo actualizar el mapa. Reintenta recargando la página.');
+      } finally {if(isMounted)setMapLoading(false);}
     }
     loadIncidents();
-    return () => { isMounted = false; };
-  }, []);
+    return () => { isMounted = false;controller.abort(); };
+  }, [range.date_from,range.date_to,unlocatedPage,mapSearch]);
 
   // Filtrado compuesto avanzado
   const filteredIncidents = useMemo(() => {
@@ -169,9 +186,12 @@ export default function MapPage() {
         <p>Explora menciones territoriales de comentarios capturados. Selecciona una zona para consultar su evidencia.</p>
       </div>
 
-      <details className={styles['context-note']}><summary>Ubicaciones aproximadas, no reportes confirmados<ChevronDown size={17} /></summary><p>Solo aparecen menciones de lugares presentes en el comentario original capturado. Los puntos representan referencias de barrio o comuna, no direcciones exactas ni GPS del ciudadano. Una mención no confirma un problema. Se excluyen registros sin origen trazable o sin lugar explícito.</p></details>
+      <details className={styles['context-note']}><summary>Ubicaciones aproximadas, no reportes confirmados<ChevronDown size={17} /></summary><p>Se revisan todos los comentarios capturados, tengan o no un expediente. Solo se dibujan referencias a lugares presentes en el texto original. Los puntos representan referencias de barrio o comuna, no direcciones exactas ni GPS del ciudadano. Una mención no confirma un problema. Los comentarios sin lugar reconocible quedan en la bandeja inferior para revisión; no se inventan coordenadas.</p></details>
       {mapError && <p role="alert" style={{ color: 'var(--red-600)', padding: 12 }}>{mapError}</p>}
 
+      <PeriodFilter key={'range-'+range.date_from+range.date_to} value={range} onChange={value=>{setRange(value);setUnlocatedPage(0);}}/>
+      {mapLoading&&<p role="status">Revisando comentarios y referencias territoriales del período…</p>}
+      {reportData&&<section className={periodStyles.panel}><h2>Cobertura territorial del período</h2><p>{reportData.summary.located_comments} comentarios con lugar reconocible · {reportData.summary.unlocated_comments} sin ubicación reconocible · {reportData.summary.unknown_dates} sin fecha interpretable en el histórico · {reportData.summary.exact_coordinates_verified} coordenadas exactas verificadas.</p><p>{reportData.summary.without_case} puntos corresponden a menciones sin expediente vinculado; no se presentan como solicitudes confirmadas.</p><p>La cobertura se calcula para el período y texto consultado. Los filtros de categoría, estado, fuente y comuna se aplican a los puntos; la bandeja sin ubicación no se atribuye a una comuna.</p></section>}
       <div className={styles['map-layout']}>
         {/* ─── Sidebar de Filtros Completos ─── */}
         <aside className={styles['map-sidebar']}>
@@ -281,7 +301,7 @@ export default function MapPage() {
                 className={[styles['pill-btn'], styles.alta, selectedPriority === 'Alta' ? styles.active : ''].join(' ')}
                 onClick={() => setSelectedPriority('Alta')}
               >
-                <span>🔴 Crítico / Alta</span>
+                <span>🔴 Prioridad Alta</span>
                 <span className={styles['pill-count']}>{counts.Alta}</span>
               </button>
               <button
@@ -310,12 +330,7 @@ export default function MapPage() {
               onChange={(e) => setSelectedCategory(e.target.value)}
             >
               <option value="all">Todas las categorías</option>
-              <option value="Servicios Públicos">Servicios Públicos (Agua, luz, gas)</option>
-              <option value="Seguridad">Seguridad y Convivencia</option>
-              <option value="Infraestructura">Infraestructura y Vías</option>
-              <option value="Salud">Salud y Hospitales</option>
-              <option value="Movilidad">Movilidad y Tránsito</option>
-              <option value="Medio Ambiente">Medio Ambiente y Basuras</option>
+              {[...new Set(incidents.map(item=>item.category))].sort().map(value=><option key={value} value={value}>{value}</option>)}
             </select>
           </div>
 
@@ -367,7 +382,7 @@ export default function MapPage() {
               <option value="all">Todos los estados</option>
               <option value="Pendiente">Pendiente de atención ({counts.pendientes})</option>
               <option value="En Gestión">En Gestión ({counts.enGestion})</option>
-              <option value="Resuelto">Resuelto</option>
+              <option value="Resuelto">Resuelto</option><option value="Mención sin expediente">Mención sin expediente</option>
             </select>
           </div>
 
@@ -375,9 +390,9 @@ export default function MapPage() {
           <div className={styles['legend-box']}>
             <span className={styles['legend-title']}>Convenciones del Termómetro</span>
             <div className={styles['legend-items']}>
-              <span style={{ color: 'var(--red-600)' }}>● <strong>Rojo:</strong> Alerta crítica / Riesgo de bloqueo</span>
-              <span style={{ color: 'var(--amber-600)' }}>● <strong>Naranja:</strong> Inseguridad o falla moderada</span>
-              <span style={{ color: 'var(--emerald-600)' }}>● <strong>Verde:</strong> Reporte leve o solucionado</span>
+              <span style={{ color: 'var(--red-600)' }}>● <strong>Rojo:</strong> Prioridad Alta registrada</span>
+              <span style={{ color: 'var(--amber-600)' }}>● <strong>Naranja:</strong> Prioridad Media registrada</span>
+              <span style={{ color: 'var(--emerald-600)' }}>● <strong>Verde:</strong> Prioridad Baja registrada</span>
             </div>
           </div>
           </div>
@@ -388,10 +403,10 @@ export default function MapPage() {
           {/* Barra superior de métricas en vivo */}
           <div className={styles['map-stats-bar']}>
             <div className={styles['stats-badges']}>
-              <span>📍 Mostrando: <strong>{filteredIncidents.length} de {incidents.length} focos</strong></span>
-              <span>🔴 <strong>{filteredIncidents.filter(i => i.priority === 'Alta').length}</strong> Críticos</span>
-              <span>🟡 <strong>{filteredIncidents.filter(i => i.priority === 'Media').length}</strong> Moderados</span>
-              <span>🟢 <strong>{filteredIncidents.filter(i => i.priority === 'Baja').length}</strong> Leves</span>
+              <span>📍 Mostrando: <strong>{filteredIncidents.length} de {incidents.length} menciones</strong></span>
+              <span>🔴 <strong>{filteredIncidents.filter(i => i.priority === 'Alta').length}</strong> con prioridad Alta</span>
+              <span>🟡 <strong>{filteredIncidents.filter(i => i.priority === 'Media').length}</strong> con prioridad Media</span>
+              <span>🟢 <strong>{filteredIncidents.filter(i => i.priority === 'Baja').length}</strong> con prioridad Baja</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Radio size={14} style={{ color: 'var(--emerald-400)' }} />
@@ -451,7 +466,7 @@ export default function MapPage() {
                         <span style={{ fontSize: '1.1rem' }}>📍</span>
                         <div>
                           <span style={{ fontWeight: 700, color: 'var(--text-link)', display: 'block', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                            Justificación Geográfica Verificada
+                            Referencia textual por confirmar
                           </span>
                           <span>{geoArgument}</span>
                         </div>
@@ -465,25 +480,30 @@ export default function MapPage() {
                 <span className="badge-tag">📍 {selectedIncident.neighborhood}</span>
                 <span className="badge-tag">{selectedIncident.category}</span>
                 <span className="badge-tag">📡 {selectedIncident.source}</span>
-                <span className="badge-blue">🔥 {selectedIncident.reportsCount} reportes ciudadanos</span>
+                <span className="badge-blue">🔥 {selectedIncident.reportsCount} menciones capturadas</span>
               </div>
 
+              <div className={periodStyles.review}><p><strong>Fecha del comentario:</strong> {selectedIncident.dateTime}</p><p><strong>Lugar mencionado:</strong> {selectedIncident.evidence_text}</p><p>{selectedIncident.location_note}</p><p>{selectedIncident.municipality} · {selectedIncident.municipality_explicit?'Neiva aparece en el comentario':'El municipio no aparece explícitamente en el comentario'}</p><h3>Acciones de verificación y atención</h3><ol>{selectedIncident.decision_support?.map(action=><li key={action}>{action}</li>)}</ol>{selectedIncident.source_url&&<a href={selectedIncident.source_url} target="_blank" rel="noopener noreferrer">Consultar comentario o publicación de origen ↗</a>}</div>
               <div className={styles['incident-card-footer']}>
                 <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
                   Estado: <strong>{selectedIncident.status}</strong>
                 </span>
                 <Link
-                  href={'/cases/' + selectedIncident.id}
+                  href={selectedIncident.case_id ? '/cases/'+selectedIncident.case_id : selectedIncident.source_url || '#'}
                   className="btn-primary"
                   style={{ padding: '6px 14px', fontSize: '0.8125rem' }}
                 >
-                  Despachar Caso <ArrowUpRight size={14} />
+                  {selectedIncident.case_id?'Ver expediente':'Consultar origen'} <ArrowUpRight size={14} />
                 </Link>
               </div>
             </div>
           )}
         </div>
       </div>
+      {reportData&&<>
+        <TemporalDetail key={'timeline-'+range.date_from+range.date_to} title="Menciones localizadas por semana y día" data={reportData.timeline} onPeriodChange={value=>{setRange(value);setUnlocatedPage(0);}}/>
+        <section className={periodStyles.panel}><h2>Comentarios sin ubicación por confirmar ({reportData.unlocated_total})</h2><p>Se conservan para revisar el lugar; no se atribuyen por suposición a la comuna seleccionada. No todos estos comentarios describen un problema.</p>{reportData.unlocated.map(row=><details className={periodStyles.review} key={row.id}><summary>{row.category} · {row.date_time||'Sin fecha'} · {row.title}</summary><p>{row.description}</p><p>{row.reason}</p>{row.source_url&&<a href={row.source_url} target="_blank" rel="noopener noreferrer">Revisar origen ↗</a>}{row.case_id&&<Link href={'/cases/'+row.case_id}>Ver expediente</Link>}</details>)}{reportData.unlocated_total>30&&<div className={periodStyles.controls}><button type="button" className="btn-secondary" disabled={!unlocatedPage||mapLoading} onClick={()=>setUnlocatedPage(unlocatedPage-1)}>Anteriores sin ubicación</button><span>{unlocatedPage*30+1}–{Math.min(unlocatedPage*30+30,reportData.unlocated_total)} de {reportData.unlocated_total}</span><button type="button" className="btn-secondary" disabled={(unlocatedPage+1)*30>=reportData.unlocated_total||mapLoading} onClick={()=>setUnlocatedPage(unlocatedPage+1)}>Siguientes sin ubicación</button></div>}</section>
+      </>}
     </div>
   );
 }

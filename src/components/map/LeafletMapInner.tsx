@@ -4,23 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap, ZoomControl } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 
-export interface MapIncident {
-  id: string;
-  lat: number;
-  lng: number;
-  title: string;
-  description: string;
-  category: string;
-  priority: 'Alta' | 'Media' | 'Baja';
-  sentiment: string;
-  source: string;
-  neighborhood: string;
-  zone: string;
-  status: string;
-  reportsCount: number;
-  dateTime: string;
-  isNew?: boolean;
-}
+import type { MapIncident } from './types';
 
 export interface LeafletMapInnerProps {
   incidents: MapIncident[];
@@ -143,7 +127,7 @@ export default function LeafletMapInner({
 
       {incidents.map((inc) => {
         const isSelected = selectedIncident?.id === inc.id;
-        const color = inc.priority === 'Alta' ? '#ef4444' : inc.priority === 'Media' ? '#f59e0b' : '#10b981';
+        const color = inc.priority === 'Alta' ? '#ef4444' : inc.priority === 'Media' ? '#f59e0b' : inc.priority === 'Baja' ? '#10b981' : '#94a3b8';
         const baseRadius = inc.priority === 'Alta' ? 14 : inc.priority === 'Media' ? 10 : 8;
         const radius = isSelected ? baseRadius + 6 : baseRadius;
 
@@ -182,7 +166,7 @@ export default function LeafletMapInner({
                 <div style={{ padding: '6px', maxWidth: '250px', color: '#0f172a' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      ● {inc.priority === 'Alta' ? 'Crítico / Alta' : inc.priority === 'Media' ? 'Media' : 'Baja'}
+                      ● {inc.priority === 'Alta' ? 'Prioridad Alta' : inc.priority === 'Media' ? 'Media' : inc.priority === 'Baja' ? 'Baja' : 'Sin determinar'}
                     </span>
                     <span style={{ fontSize: '10px', color: '#64748b', fontFamily: 'monospace' }}>{inc.id}</span>
                   </div>
@@ -208,10 +192,10 @@ export default function LeafletMapInner({
                   )}
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid #e2e8f0' }}>
                     <span style={{ fontSize: '11px', fontWeight: 700, color: '#1e293b' }}>
-                      🔥 {inc.reportsCount} reportes
+                      {inc.reportsCount} menciones
                     </span>
                     <a
-                      href={'/cases/' + inc.id}
+                      href={inc.case_id ? '/cases/'+inc.case_id : inc.source_url || '#'}
                       style={{
                         padding: '5px 12px',
                         background: '#2563eb',
@@ -225,7 +209,7 @@ export default function LeafletMapInner({
                         display: 'inline-block',
                       }}
                     >
-                      Ver Detalle ↗
+                      {inc.case_id ? 'Ver expediente ↗' : 'Ver origen ↗'}
                     </a>
                   </div>
                 </div>

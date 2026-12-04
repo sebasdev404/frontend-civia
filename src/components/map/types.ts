@@ -5,7 +5,7 @@ export interface MapIncident {
   title: string;
   description: string;
   category: string;
-  priority: 'Alta' | 'Media' | 'Baja';
+  priority: 'Alta' | 'Media' | 'Baja' | 'Sin determinar';
   sentiment: string;
   source: string;
   neighborhood: string;
@@ -14,5 +14,13 @@ export interface MapIncident {
   reportsCount: number;
   dateTime: string;
   isNew?: boolean;
+  case_id?: string | null;
+  source_url?: string | null;
+  evidence_text?: string;
+  location_precision?: string;
+  location_note?: string;
+  municipality?: string;
+  municipality_explicit?: boolean;
+  decision_support?: string[];
 }
 

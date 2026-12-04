@@ -149,6 +149,8 @@ export interface PublicationContext {
   source: string; ready: boolean; is_video: boolean;
 }
 export interface ConversationOverview {
+  period: {date_from:string|null;date_to:string|null;basis:string;unknown_dates:number};
+  timeline: import('@/lib/periods').TemporalData;
   summary: { captured: number; analyzed: number; pending: number; pending_with_context: number; review: number;
     stances: Partial<Record<ConversationStance, number>>; anger_in_support: number;
     reported: number; posts_missing_context: number; pending_eligible: number; uncertain: number };
@@ -166,7 +168,7 @@ export interface MetaSyncJob {
   id: string | null; scope: string | null;
   status: 'idle' | 'queued' | 'running' | 'cancelling' | 'cancelled' | 'success' | 'partial' | 'failed' | 'interrupted';
   progress: { stage?: string; detail?: string; network?: string; completed?: number; total?: number;
-    model?: string; classified?: number; uncertain?: number; failed?: number; filters?: { month?: string | null; post_id?: string | null; include_review?: boolean } };
+    model?: string; classified?: number; uncertain?: number; failed?: number; filters?: { date_from?:string|null;date_to?:string|null;month?: string | null; post_id?: string | null; include_review?: boolean } };
   result: { status?: string; detail?: string; posts_updated?: number; new_comments_captured?: number; timestamp?: string; instagram_status?: string; instagram_detail?: string; errors?: string[] } | null;
   error: string | null; created_at?: string; updated_at?: string; already_running?: boolean;
 }
@@ -293,8 +295,13 @@ export const API = {
     },
   },
   conversation: {
-    getPostOptions: (month: string, signal?: AbortSignal): Promise<{id: string; title: string}[]> =>
-      fetcher(`/conversation/posts?${new URLSearchParams({month})}`, {signal}),
+    getMonths: (): Promise<{key:string;label:string}[]> => fetcher('/conversation/months'),
+    getPostOptions: (month: string, signal?: AbortSignal, range?: import('@/lib/periods').DateRange): Promise<{id: string; title: string}[]> =>
+      fetcher(`/conversation/posts?${new URLSearchParams({month,...Object.fromEntries(Object.entries(range||{}).filter(entry=>!!entry[1]))})}`, {signal}),
+    compareMonths: (months:string[],postId:string,signal?:AbortSignal): Promise<{months:{month:string;comments:number;support:number;criticism:number;mixed:number;neutral:number;review:number}[]}> => fetcher(`/conversation/comparison?${new URLSearchParams({months:months.join(','),...(postId?{post_id:postId}:{})})}`,{signal}),
+    comparePeriods: (unit:import('@/lib/periods').ComparisonUnit,periods:string[],postId:string,signal?:AbortSignal):Promise<import('@/lib/periods').ComparisonData> => fetcher(`/conversation/comparison?${new URLSearchParams({unit,periods:periods.join(','),...(postId?{post_id:postId}:{})})}`,{signal}),
+    getReactions: (params:URLSearchParams,signal?:AbortSignal) => fetcher(`/conversation/reactions?${params}`,{signal}),
+    reviewReactions: (postId:string,payload:{mapping:Record<string,string>;reason:string;expected_revision:string}) => fetcher(`/conversation/posts/${encodeURIComponent(postId)}/reactions/review`,{method:'PUT',body:JSON.stringify(payload)}),
     getOverview: (params: URLSearchParams, signal?: AbortSignal): Promise<ConversationOverview> =>
       fetcher(`/conversation?${params}`, { signal }),
     getContext: (postId: string, signal?: AbortSignal): Promise<PublicationContext> =>
@@ -303,7 +310,7 @@ export const API = {
       fetcher(`/conversation/posts/${encodeURIComponent(postId)}/context`, { method: 'PUT', body: JSON.stringify(payload) }),
     analyze: (params: URLSearchParams): Promise<{ processed: number; detail: string }> =>
       fetcher(`/conversation/analyze?${params}`, { method: 'POST' }),
-    startAnalysis: (scope: {month: string; post_id?: string; include_review: boolean}): Promise<MetaSyncJob> =>
+    startAnalysis: (scope: {month: string; post_id?: string; include_review: boolean; date_from?:string;date_to?:string}): Promise<MetaSyncJob> =>
       fetcher('/conversation/analysis-jobs', {method: 'POST', body: JSON.stringify(scope)}),
     getAnalysisJob: (signal?: AbortSignal): Promise<MetaSyncJob> => fetcher('/conversation/analysis-jobs/latest', {signal}),
     resumeAnalysis: (id: string): Promise<MetaSyncJob> => fetcher(`/conversation/analysis-jobs/${encodeURIComponent(id)}/resume`, {method: 'POST'}),
@@ -421,10 +428,11 @@ export const API = {
       }),
   },
   analytics: {
-    getOverview: (options: RequestInit = {}): Promise<import('@/lib/analytics').AnalyticsOverview> => fetcher('/analytics/overview', options),
+    getOverview: (options: RequestInit = {}, range?:import('@/lib/periods').DateRange): Promise<import('@/lib/analytics').AnalyticsOverview> => fetcher(`/analytics/overview${range?'?'+new URLSearchParams(Object.entries(range).filter(entry=>!!entry[1])):''}`, options),
     getSummary: () => fetcher('/analytics/summary'),
   },
   map: {
+    getReports: (params:URLSearchParams, signal?:AbortSignal) => fetcher(`/map/reports?${params}`,{signal}),
     getIncidents: (params?: Record<string, string>) => {
       const query = params ? '?' + new URLSearchParams(params).toString() : '';
       return fetcher(`/map/incidents${query}`);

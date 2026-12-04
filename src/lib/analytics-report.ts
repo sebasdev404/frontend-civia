@@ -5,7 +5,7 @@ export interface ReportRow { section: string; label: string; value: string | num
 export function reportRows(data: AnalyticsOverview): ReportRow[] {
   const rows: ReportRow[] = [];
   const add = (section: string, label: string, value: string | number, note = '') => rows.push({ section, label, value, note });
-  add('Alcance', 'Período', 'Histórico almacenado', data.scope);
+  add('Alcance', 'Período', data.period?.date_from||data.period?.date_to ? `${data.period.date_from||'Inicio'} a ${data.period.date_to||'Último dato'}` : 'Histórico almacenado', data.scope);
   add('Alcance', 'Consulta', snapshotDate(data.generated_at), 'Zona horaria: America/Bogota');
   add('Alcance', 'Última modificación registrada', snapshotDate(data.data_updated_at), 'No equivale a la última sincronización completa de Meta.');
   add('Expedientes', 'Guardados', data.cases.stored);
