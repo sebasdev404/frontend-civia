@@ -1,6 +1,6 @@
-# Ordenemos a Neiva — interfaz web
+# Orden para Neiva — interfaz web
 
-Proyecto independiente de escucha y gestión ciudadana en Neiva. No acredita carácter oficial de la Alcaldía ni integración con su radicación. Captura, análisis y atención son procesos distintos; un borrador o una asignación en Ordenemos a Neiva no envían comunicaciones externas.
+Proyecto independiente de escucha y gestión ciudadana en Neiva. No acredita carácter oficial de la Alcaldía ni integración con su radicación. Captura, análisis y atención son procesos distintos; un borrador o una asignación en Orden para Neiva no envían comunicaciones externas.
 
 Next.js 16.4.6, React 19.2.8, TypeScript, SCSS Modules y Leaflet. Usar Node.js 24 y las versiones de `package-lock.json`.
 
@@ -30,6 +30,7 @@ El Dockerfile usa salida `standalone`, incluye los recursos estáticos y ejecuta
 - [Instalación y traslado al portátil](https://github.com/sebasdev404/backend-civia/blob/main/docs/INSTALACION_PORTATIL.md).
 - [Seguimiento de tareas](../backend-civia/docs/SEGUIMIENTO.md).
 - [Preparación de producción y evidencias](../backend-civia/docs/PREPARACION_PRODUCCION_20261125.md).
+- [Pruebas en Vercel y Render con PostgreSQL](../backend-civia/deploy/README.md#pruebas-en-vercel-y-render).
 - [Instalación, copias y reversión](../backend-civia/deploy/README.md).
 
 La documentación central vive en el backend; en GitHub, consultar [sus documentos](https://github.com/sebasdev404/backend-civia/tree/main/docs) para la versión publicada. Un build local correcto no equivale a tener el servicio desplegado.

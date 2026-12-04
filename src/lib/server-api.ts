@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import {createHmac,timingSafeEqual} from 'node:crypto';
+import { isIP } from 'node:net';
 
 const COOKIE = 'civia_session';
 const PUBLIC_AUTH = new Set(['/auth/login', '/auth/forgot-password', '/auth/verify-otp', '/auth/reset-password']);
@@ -66,8 +67,14 @@ export async function proxyApi(request: NextRequest, segments: string[]) {
     const headers = new Headers();
     const proxySecret=process.env.CIVIA_PROXY_SECRET;
     const gateway=request.headers.get('x-civia-gateway');
-    const address=request.headers.get('x-civia-client-ip');
-    if(proxySecret&&gateway&&address&&Buffer.byteLength(proxySecret)===Buffer.byteLength(gateway)&&timingSafeEqual(Buffer.from(proxySecret),Buffer.from(gateway))) {
+    const trustedGateway = proxySecret && gateway
+      && Buffer.byteLength(proxySecret) === Buffer.byteLength(gateway)
+      && timingSafeEqual(Buffer.from(proxySecret), Buffer.from(gateway));
+    const vercelAddress = process.env.VERCEL === '1' ? request.headers.get('x-vercel-forwarded-for') : null;
+    const address = trustedGateway
+      ? request.headers.get('x-civia-client-ip')
+      : vercelAddress && isIP(vercelAddress) ? vercelAddress : null;
+    if (proxySecret && address) {
       const identity=createHmac('sha256',proxySecret).update('client:'+address).digest('hex');
       const timestamp=String(Math.floor(Date.now()/1000));
       headers.set('X-Civia-Client',identity);headers.set('X-Civia-Client-Time',timestamp);
