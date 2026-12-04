@@ -12,6 +12,7 @@ import {
 import { API, type InstagramConnectionStatus, type MonitoredPostSummary, type ConsolidatedCaseSummary, type ConversationAnalysis } from '@/lib/api/client';
 import { CommentAuthor } from '@/components/ui/CommentAuthor';
 import { ConversationBadge } from '@/components/ui/ConversationBadge';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import CommentReviewQueue from '@/components/cases/CommentReviewQueue';
 import TriageReviewModal, { type ReviewComment } from '@/components/cases/TriageReviewModal';
 import { CaseProvenanceNote } from '@/components/cases/CaseProvenanceNote';
@@ -192,9 +193,11 @@ function CasesContent() {
   const invalidatePostsRequests = React.useCallback(() => {
     ++postsRequest.current;
     postsAbort.current?.abort();
+    postsAbort.current = null;
   }, []);
 
   const loadPosts = React.useCallback(async (offset = 0, limit = POST_PAGE_SIZE, silent = false) => {
+    if (silent && postsAbort.current) return;
     const request = ++postsRequest.current;
     postsAbort.current?.abort();
     const controller = new AbortController();
@@ -202,10 +205,11 @@ function CasesContent() {
     if (!silent) setLoadingPosts(true);
     setPostsError(null);
     try {
-      let page = await API.meta.getPostsPage(Math.min(2000, limit), offset, selectedMonth, postSearch, postNetworkFilter, { signal: controller.signal }, postFilterCasesOnly);
+      const options = { signal: controller.signal, background: silent };
+      let page = await API.meta.getPostsPage(Math.min(2000, limit), offset, selectedMonth, postSearch, postNetworkFilter, options, postFilterCasesOnly);
       const items = [...page.items];
       while (request === postsRequest.current && offset === 0 && items.length < limit && page.has_more && page.items.length > 0) {
-        page = await API.meta.getPostsPage(Math.min(2000, limit - items.length), items.length, selectedMonth, postSearch, postNetworkFilter, { signal: controller.signal }, postFilterCasesOnly);
+        page = await API.meta.getPostsPage(Math.min(2000, limit - items.length), items.length, selectedMonth, postSearch, postNetworkFilter, options, postFilterCasesOnly);
         items.push(...page.items);
       }
       if (request !== postsRequest.current) return;
@@ -226,7 +230,10 @@ function CasesContent() {
         setPostsError(error instanceof Error ? error.message : 'No se pudieron cargar las publicaciones');
       }
     } finally {
-      if (request === postsRequest.current) setLoadingPosts(false);
+      if (request === postsRequest.current) {
+        postsAbort.current = null;
+        setLoadingPosts(false);
+      }
     }
   }, [selectedMonth, postSearch, postNetworkFilter, postFilterCasesOnly]);
 
@@ -267,9 +274,10 @@ function CasesContent() {
   const [selectedCommentIds, setSelectedCommentIds] = useState<string[]>([]);
   const [reviewComments, setReviewComments] = useState<ReviewComment[] | null>(null);
   const [reviewMode, setReviewMode] = useState<'create' | 'associate'>('create');
-  const [triageLoading, setTriageLoading] = useState(false);
+  const [triageLoading, setTriageLoading] = useState(true);
   const [savedCaseId, setSavedCaseId] = useState<string | null>(null);
   const triageRequest = useRef(0);
+  const triagePending = useRef(false);
   const [reviewTarget, setReviewTarget] = useState<string | undefined>();
   const [triageError, setTriageError] = useState<string | null>(null);
   const [groupSuccessMsg, setGroupSuccessMsg] = useState<string | null>(null);
@@ -286,7 +294,7 @@ function CasesContent() {
   const [casesList, setCasesList] = useState<CaseCard[]>(INITIAL_CASES);
   const [caseOffset, setCaseOffset] = useState(() => { const value = Number(searchParams.get('skip') || 0); return Number.isSafeInteger(value) && value >= 0 ? value : 0; });
   const [matchedCasesTotal, setMatchedCasesTotal] = useState(0);
-  const [casesLoading, setCasesLoading] = useState(false);
+  const [casesLoading, setCasesLoading] = useState(true);
   const [casesError, setCasesError] = useState<string | null>(null);
   const casesRequest = useRef(0);
   const casesAbort = useRef<AbortController | null>(null);
@@ -361,6 +369,7 @@ function CasesContent() {
   };
 
   const refreshCases = React.useCallback(async (silent = false) => {
+    if (silent && casesAbort.current) return;
     const request = ++casesRequest.current;
     casesAbort.current?.abort();
     const controller = new AbortController();
@@ -371,7 +380,7 @@ function CasesContent() {
       const params = new URLSearchParams({limit: String(CASE_PAGE_SIZE), skip: String(caseOffset), search,
         priority: filterPriority, category: filterCategory, source: filterSource, status: filterStatus,
         department: filterDepartment, provenance: filterProvenance, include_duplicates: String(includeDuplicates), priority_only: String(filterPriorityOnly)});
-      const page = await API.cases.getPage(params, { signal: controller.signal });
+      const page = await API.cases.getPage(params, { signal: controller.signal, background: silent });
       if (request !== casesRequest.current || controller.signal.aborted) return;
       setCasesList(current => {
         const old = new Map(current.map(item => [item.id, item]));
@@ -386,7 +395,10 @@ function CasesContent() {
     } catch (error) {
       if (request === casesRequest.current && !controller.signal.aborted) setCasesError(error instanceof Error ? error.message : 'No se pudieron cargar los casos');
     } finally {
-      if (request === casesRequest.current && !controller.signal.aborted) setCasesLoading(false);
+      if (request === casesRequest.current && !controller.signal.aborted) {
+        casesAbort.current = null;
+        setCasesLoading(false);
+      }
     }
   }, [caseOffset, search, filterPriority, filterCategory, filterSource, filterStatus, filterDepartment, filterPriorityOnly, filterProvenance, includeDuplicates]);
 
@@ -399,11 +411,11 @@ function CasesContent() {
     const poll = setInterval(() => { if (document.visibilityState === 'visible') refreshCases(true); }, 45000);
     const visible = () => { if (document.visibilityState === 'visible') refreshCases(true); };
     document.addEventListener('visibilitychange', visible);
-    return () => { clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', visible); ++casesRequest.current; casesAbort.current?.abort(); };
+    return () => { clearTimeout(timer); clearInterval(poll); document.removeEventListener('visibilitychange', visible); ++casesRequest.current; casesAbort.current?.abort(); casesAbort.current = null; };
   }, [activeTab, refreshCases, search]);
 
-  const refreshMetadata = React.useCallback(async () => {
-    const [months, instagram] = await Promise.allSettled([API.meta.getMonths(), API.meta.getInstagramStatus()]);
+  const refreshMetadata = React.useCallback(async (background = false) => {
+    const [months, instagram] = await Promise.allSettled([API.meta.getMonths(background), API.meta.getInstagramStatus(background)]);
     if (months.status === 'fulfilled' && Array.isArray(months.value)) setMonthsList(months.value);
     if (instagram.status === 'fulfilled') setInstagramConnection(instagram.value);
     else setInstagramConnection({
@@ -412,17 +424,22 @@ function CasesContent() {
     });
   }, []);
 
-  const refreshTriage = React.useCallback(async () => {
+  const refreshTriage = React.useCallback(async (silent = false) => {
+    if (silent && triagePending.current) return;
     const request = ++triageRequest.current;
-    setTriageLoading(true);
+    triagePending.current = true;
+    if (!silent) setTriageLoading(true);
     try {
-      const comments = await API.meta.getTriageComments();
+      const comments = await API.meta.getTriageComments(silent);
       if (request !== triageRequest.current) return;
       if (Array.isArray(comments)) { setRawComments(comments); setTriageError(null); setSelectedCommentIds(ids => ids.filter(id => comments.some((c: RawCommentItem) => c.id === id))); }
     } catch (error) {
       if (request === triageRequest.current) setTriageError(error instanceof Error ? error.message : 'No se pudieron cargar los comentarios');
     } finally {
-      if (request === triageRequest.current) setTriageLoading(false);
+      if (request === triageRequest.current) {
+        triagePending.current = false;
+        setTriageLoading(false);
+      }
     }
   }, []);
 
@@ -453,7 +470,7 @@ function CasesContent() {
     const refreshVisible = () => {
       if (document.visibilityState !== 'visible') return;
       loadPosts(0, Math.max(POST_PAGE_SIZE, loadedPostsCount.current), true);
-      refreshMetadata();
+      refreshMetadata(true);
       setLastAutoSync(new Date().toLocaleTimeString('es-CO', { hour: '2-digit', minute: '2-digit', second: '2-digit' }));
     };
     const poll = setInterval(refreshVisible, 45000);
@@ -470,12 +487,13 @@ function CasesContent() {
     if (activeTab !== 'COMMENTS') return;
     const refresh = () => {
       if (document.visibilityState !== 'visible') return;
-      refreshTriage();
+      refreshTriage(true);
     };
-    refresh();
+    const initialLoad = setTimeout(() => refreshTriage(), 0);
     const poll = setInterval(refresh, 45000);
     document.addEventListener('visibilitychange', refresh);
     return () => {
+      clearTimeout(initialLoad);
       clearInterval(poll);
       document.removeEventListener('visibilitychange', refresh);
     };
@@ -829,12 +847,8 @@ function CasesContent() {
               <button type="button" className="btn-ghost" onClick={() => loadPosts()}>Reintentar</button>
             </div>
           )}
-          {postsError && postsList.length === 0 ? null : loadingPosts && postsList.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '3.5rem 1rem', color: 'var(--text-muted)' }}>
-              <Sparkles size={32} style={{ color: 'var(--blue-500)', margin: '0 auto 12px' }} />
-              <p style={{ fontWeight: 600, fontSize: '0.9rem' }}>Cargando publicaciones y portadas del histórico...</p>
-            </div>
-          ) : filteredPosts.length === 0 ? (
+          {loadingPosts && <LoadingNotice label="Cargando publicaciones del histórico…" />}
+          {(postsError || loadingPosts) && postsList.length === 0 ? null : filteredPosts.length === 0 ? (
             <div className={styles['empty-state']}>
               <CheckCircle2 size={40} style={{ color: 'var(--blue-600)', margin: '0 auto 12px' }} />
               <h3>No se encontraron publicaciones con los filtros aplicados</h3>
@@ -1030,7 +1044,7 @@ function CasesContent() {
       </div>
 
       {casesError && <div role="alert" style={{ padding: 16, color: 'var(--red-600)' }}>{casesError} <button type="button" className="btn-ghost" onClick={() => refreshCases()}>Reintentar</button></div>}
-      {casesLoading && <p role="status">Cargando casos...</p>}
+      {casesLoading && <LoadingNotice label="Cargando casos…" />}
       {!casesLoading && !casesError && matchedCasesTotal === 0 && <p>No se encontraron casos con estos filtros.</p>}
       <div aria-busy={casesLoading} style={{ opacity: casesLoading ? 0.55 : 1 }}>
       {/* Renderizado de Vistas */}
@@ -1074,7 +1088,7 @@ function CasesContent() {
                   ) : (
                     <div className={styles['source-unavailable']}>
                       <Info size={17} aria-hidden="true" />
-                      <div><strong>Sin imagen de origen disponible</strong><p>{c.post_id && !c.post_title ? 'La publicación de origen no está guardada en Ordenemos a Neiva. Se conserva el comentario capturado.' : 'No hay una imagen original guardada para este caso. Puedes revisar el comentario y su seguimiento.'}</p></div>
+                      <div><strong>Sin imagen de origen disponible</strong><p>{c.post_id && !c.post_title ? 'La publicación de origen no está guardada en Orden para Neiva. Se conserva el comentario capturado.' : 'No hay una imagen original guardada para este caso. Puedes revisar el comentario y su seguimiento.'}</p></div>
                     </div>
                   )}
 
@@ -1285,7 +1299,7 @@ function CasesContent() {
       )}
 
       {activeTab === 'COMMENTS' && <CommentReviewQueue comments={rawComments} selectedIds={selectedCommentIds}
-        loading={triageLoading} error={triageError} onSelect={setSelectedCommentIds} onReview={reviewSelection} onRefresh={refreshTriage} />}
+        loading={triageLoading} error={triageError} onSelect={setSelectedCommentIds} onReview={reviewSelection} onRefresh={() => refreshTriage()} />}
 
       {/* DRAWER / BANDEJA LATERAL DEDICADA PARA EL POST SELECCIONADO */}
       {selectedPost && (
@@ -1348,9 +1362,7 @@ function CasesContent() {
 
             <div className={styles['post-drawer-body']}>
               {loadingPostDetails ? (
-                <div role="status" style={{ padding: '2rem', textAlign: 'center', color: 'var(--text-secondary)' }}>
-                  Cargando comentarios y casos de la publicación...
-                </div>
+                <LoadingNotice label="Cargando comentarios y casos de la publicación…" />
               ) : postDetailsError ? (
                 <div role="alert" style={{ padding: '1rem', color: 'var(--text-secondary)' }}>
                   <p>{postDetailsError}</p>
@@ -1434,7 +1446,7 @@ function CasesContent() {
                 </button>
               </div>
 
-              {/* Nota explicativa de Ordenemos a Neiva */}
+              {/* Nota explicativa de Orden para Neiva */}
               <div style={{
                 padding: '8px 12px',
                 background: 'rgba(59, 130, 246, 0.06)',
@@ -1445,7 +1457,7 @@ function CasesContent() {
                 color: 'var(--text-secondary)',
                 lineHeight: 1.45
               }}>
-                💡 <strong>¿Cómo funciona la clasificación?</strong> Ordenemos a Neiva analiza cada comentario recibido en Facebook. Los comentarios con quejas, huecos, luminarias, agua o solicitudes ciudadanas se radican automáticamente como <strong>Casos Institucionales</strong>. Los saludos o reacciones generales se conservan en la pestaña de comentarios completos.
+                💡 <strong>¿Cómo funciona la clasificación?</strong> Orden para Neiva analiza cada comentario recibido en Facebook. Los comentarios con quejas, huecos, luminarias, agua o solicitudes ciudadanas se radican automáticamente como <strong>Casos Institucionales</strong>. Los saludos o reacciones generales se conservan en la pestaña de comentarios completos.
               </div>
 
               {/* SUB-PESTAÑA 1: CASOS CLASIFICADOS */}
@@ -1816,6 +1828,6 @@ function CasesContent() {
 }
 
 export default function CasesPage() {
-  return <Suspense fallback={<div className="page" role="status">Cargando publicaciones y casos…</div>}><CasesContent /></Suspense>;
+  return <Suspense fallback={<div className="page"><LoadingNotice label="Cargando publicaciones y casos…" /></div>}><CasesContent /></Suspense>;
 }
 

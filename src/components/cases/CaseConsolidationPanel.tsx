@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ComparisonTotal } from '@/components/analytics/ComparisonTotal';
 import { API, type CaseComparison, type CaseConsolidation } from '@/lib/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { fieldLabels } from './CaseProvenanceNote';
@@ -101,6 +102,7 @@ export function CaseConsolidationPanel({ caseId, relatedIds, onChanged }: {
       <button className="btn-secondary" disabled={busy || !otherId} onClick={() => void compare()}>{busy ? 'Procesando…' : preview ? 'Actualizar comparación' : 'Comparar expedientes'}</button>
     </div>}
     {preview && <>
+      <ComparisonTotal label="Total de expedientes comparados" value={preview.cases.length} />
       {preview.blockers.map(message => <p key={message} className={styles.warning}>{message}</p>)}
       {preview.source && <div className={styles.source}><h3>Origen compartido en la captura local</h3>
         <p>{preview.source.post_title}</p><blockquote>{preview.source.comment.content || preview.source.comment.message}</blockquote>

@@ -1,4 +1,5 @@
 'use client';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import { useEffect, useState } from 'react';
 import { ExternalLink, Newspaper, Plus, RefreshCw, Search, Sparkles } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
@@ -55,7 +56,7 @@ export function NewsMonitor() {
         <label>Tema<select value={topic} onChange={e=>{setTopic(e.target.value);setOffset(0);}}><option value="">Todos</option>{topics.map(v=><option key={v}>{v}</option>)}</select></label>
         <label>Ordenar<select value={order} onChange={e=>{setOrder(e.target.value);setOffset(0);}}><option value="relevance">Más relevantes primero</option><option value="recent">Más recientes primero</option></select></label>
       </div><p className={styles.scope}>La prioridad indica relevancia regional; no mide apoyo o crítica a Johan. La información se atribuye al medio y la IA no verifica los hechos.</p>
-        {loading&&!data?<p role="status">Consultando noticias guardadas…</p>:data?.items.length?<div className={styles.stories}>{data.items.map(item=><article key={item.id} className={styles.story} data-priority={item.analysis?.needs_review?'Por revisar':item.analysis?.priority}>
+        {loading?<LoadingNotice label="Cargando noticias guardadas…" />:data?.items.length?<div className={styles.stories}>{data.items.map(item=><article key={item.id} className={styles.story} data-priority={item.analysis?.needs_review?'Por revisar':item.analysis?.priority}>
           <div className={styles.storyMeta}><strong>{item.source_name}</strong><time>{dateLabel(item.published_at)}</time></div><h2>{item.title}</h2>
           <div className={styles.tags}><span>{item.analysis?item.analysis.needs_review?'Requiere revisión':item.analysis.priority==='Fuera de foco'?'Fuera de foco':`Prioridad ${item.analysis.priority}`:'Pendiente de IA'}</span>{item.analysis&&<><span>{item.analysis.topic}</span><span>{item.analysis.territory}</span></>}</div>
           <p>{item.analysis?.summary||item.message||'Esta publicación no aporta texto suficiente para resumirla.'}</p>

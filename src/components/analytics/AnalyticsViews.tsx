@@ -1,10 +1,11 @@
 import Link from 'next/link';
 import { ArrowRight } from 'lucide-react';
 import { type AnalyticsOverview, metric, rankedCounts, snapshotDate } from '@/lib/analytics';
+import { ComparisonTotal } from './ComparisonTotal';
 import styles from './AnalyticsViews.module.scss';
 
 export function SnapshotStatus({ data }: { data: AnalyticsOverview }) {
-  return <div className={styles.snapshot}><div><strong>Histórico guardado en Ordenemos a Neiva</strong><p>{data.scope}</p></div><div>Consultado: {snapshotDate(data.generated_at)}<br />Última modificación registrada: {snapshotDate(data.data_updated_at)}</div></div>;
+  return <div className={styles.snapshot}><div><strong>Histórico guardado en Orden para Neiva</strong><p>{data.scope}</p></div><div>Consultado: {snapshotDate(data.generated_at)}<br />Última modificación registrada: {snapshotDate(data.data_updated_at)}</div></div>;
 }
 
 export function MetricCard({ title, value, detail, href, accent }: { title: string; value: number | null; detail: string; href?: string; accent?: 'red' | 'green' | 'yellow' }) {
@@ -29,22 +30,31 @@ export function CaptureMetrics({ data }: { data: AnalyticsOverview }) {
   </div>{(data.capture.posts_without_capture > 0 || data.capture.unreadable_captures > 0 || data.capture.reported_unknown_posts > 0) && <p className={styles.note}>Cobertura: {metric(data.capture.posts_without_capture)} publicaciones sin captura guardada, {metric(data.capture.unreadable_captures)} capturas no legibles y {metric(data.capture.reported_unknown_posts)} sin conteo reportado disponible. Las cifras reflejan la información disponible.</p>}</>;
 }
 
-export function Distribution({ values, empty = 'No hay registros en esta distribución.' }: { values: Record<string, number>; empty?: string }) {
+export function Distribution({ values, totalLabel = 'Total de registros', empty = 'No hay registros en esta distribución.' }: { values: Record<string, number>; totalLabel?: string; empty?: string }) {
   const rows = rankedCounts(values);
   const total = rows.reduce((sum, [, count]) => sum + count, 0);
-  if (!total) return <p className={styles.note}>{empty}</p>;
-  return <ul className={styles.rows}>{rows.map(([label, count]) => <li key={label}><span>{label}</span><strong>{metric(count)} · {((count / total) * 100).toFixed(1)}%</strong><progress max={total} value={count} aria-label={`${label}: ${metric(count)} de ${metric(total)}`} /></li>)}</ul>;
+  return <>
+    <ComparisonTotal label={totalLabel} value={total} />
+    {total ? <ul className={styles.rows}>{rows.map(([label, count]) => <li key={label}><span>{label}</span><strong>{metric(count)} · {((count / total) * 100).toFixed(1)}%</strong><progress max={total} value={count} aria-label={`${label}: ${metric(count)} de ${metric(total)}`} /></li>)}</ul> : <p className={styles.note}>{empty}</p>}
+  </>;
 }
 
 export function ContextMetrics({ data }: { data: AnalyticsOverview }) {
   const c = data.contextual;
-  return <section className={styles.panel}><h2>Análisis contextual de Facebook</h2><p>Solo se cuentan análisis vigentes para el comentario y su contexto. La emoción histórica de un expediente no determina una postura frente a Johan.</p><ul className={styles.rows}>
+  const total = c.emoji_only == null || c.symbols_only == null ? null : c.captured_text_comments + c.emoji_only + c.symbols_only;
+  return <section className={styles.panel}><h2>Análisis contextual de Facebook</h2>
+    <ComparisonTotal label="Total de comentarios del análisis" value={total} />
+    <p>Solo se cuentan análisis vigentes para el comentario y su contexto. La emoción histórica de un expediente no determina una postura frente a Johan.</p><ul className={styles.rows}>
     {[["Comentarios de texto disponibles", c.captured_text_comments], ["Con análisis vigente", c.analyzed], ["Pendientes de análisis o contexto", c.pending], ["Por revisar, incluidos los pendientes", c.review], ["A favor de Johan", c.stances.support ?? 0], ["Críticas a Johan", c.stances.criticism ?? 0]].map(([label, count]) => <li key={label}><span>{label}</span><strong>{metric(Number(count))}</strong></li>)}
+    {c.emoji_only != null && <li><span>Solo emojis</span><strong>{metric(c.emoji_only)}</strong></li>}
+    {c.symbols_only != null && <li><span>Solo signos o símbolos</span><strong>{metric(c.symbols_only)}</strong></li>}
   </ul><Link className="btn-ghost" href="/opinion">Consultar contexto y comentarios <ArrowRight size={14} /></Link></section>;
 }
 
 export function TerritoryRanking({ data }: { data: AnalyticsOverview }) {
-  return <section className={styles.panel}><h2>Menciones territoriales trazables</h2><p>{metric(data.territorial.captured_mentions)} referencias únicas de comentario y lugar, con respaldo en el texto capturado. Las coordenadas son aproximadas por zona; no acreditan incidentes confirmados.</p>
+  return <section className={styles.panel}><h2>Menciones territoriales trazables</h2>
+    <ComparisonTotal label="Total de menciones territoriales" value={data.territorial.captured_mentions} />
+    <p>Referencias únicas por comentario y lugar, con respaldo en el texto capturado. Las coordenadas indican una zona aproximada.</p>
     {data.territorial.locations.length ? <ol className={styles.rows}>{data.territorial.locations.map(row => <li key={row.location}><span>{row.location}</span><strong>{metric(row.mentions)}</strong></li>)}</ol> : <p className={styles.note}>No hay referencias territoriales con evidencia disponible.</p>}
     <Link className="btn-ghost" href="/map">Consultar mapa y evidencia <ArrowRight size={14} /></Link>
   </section>;

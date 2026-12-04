@@ -9,6 +9,7 @@ import { Sidebar } from "./Sidebar";
 import { TopBar } from "./TopBar";
 import { WorkspaceNavigation } from "./WorkspaceNavigation";
 import { HelpCenter } from "./HelpCenter";
+import { ApiActivity } from './ApiActivity';
 import { useAuth } from "@/context/AuthContext";
 import { safeReturnTo } from '@/lib/session';
 import styles from "./AppShell.module.scss";
@@ -147,6 +148,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </main>
       </div>
       {!(isMobile && mobileMenuOpen) && <HelpCenter />}
+      <ApiActivity />
     </div>
   );
 }

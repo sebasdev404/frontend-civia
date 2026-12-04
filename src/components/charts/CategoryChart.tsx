@@ -23,7 +23,7 @@ export function CategoryChart({ values }: { values: Record<string, number> }) {
       {rows.length > mainCategories.length && (
         <details className={styles.details}>
           <summary>Ver las {rows.length} categorías</summary>
-          <Distribution values={values} />
+          <Distribution values={values} totalLabel="Total de expedientes por categoría" />
         </details>
       )}
     </>

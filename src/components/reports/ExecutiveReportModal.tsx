@@ -1,18 +1,43 @@
 'use client';
+
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X, Printer, FileSpreadsheet, FileText, Download } from 'lucide-react';
+import { ArrowDown, BarChart3, CalendarDays, Download, FileSpreadsheet, Printer, X } from 'lucide-react';
 import { type AnalyticsOverview, metric, snapshotDate } from '@/lib/analytics';
-import { reportRows, reportCsv } from '@/lib/analytics-report';
+import { type ReportChart, reportCsv, reportGroups, reportOverview } from '@/lib/analytics-report';
+import { ComparisonTotal } from '@/components/analytics/ComparisonTotal';
 import { APP_NAME, APP_FILE_PREFIX } from '@/lib/brand';
 import styles from './ExecutiveReportModal.module.scss';
 
-interface Props { isOpen: boolean; onClose: () => void; data: AnalyticsOverview }
+interface Props {
+  isOpen: boolean;
+  onClose: () => void;
+  data: AnalyticsOverview;
+}
+
+function Chart({ chart }: { chart: ReportChart }) {
+  const max = Math.max(1, ...chart.rows.map(row => row.value));
+
+  return <section className={styles.chart} data-color={chart.color}>
+    <h3>{chart.title}</h3>
+    <ComparisonTotal label={chart.totalLabel} value={chart.total} />
+    <p>{chart.note}</p>
+    {chart.rows.length ? <ul className={styles.bars}>
+      {chart.rows.map(row => <li key={row.label}>
+        <span>{row.label}</span>
+        <div className={styles.track} aria-hidden="true"><div style={{ width: `${(row.value / max) * 100}%` }} /></div>
+        <strong>{metric(row.value)}</strong>
+      </li>)}
+    </ul> : <p className={styles.empty}>Sin datos para el período.</p>}
+  </section>;
+}
 
 export function ExecutiveReportModal({ isOpen, onClose, data }: Props) {
   const [generating, setGenerating] = useState(false);
   const [error, setError] = useState('');
   const modal = useRef<HTMLDivElement>(null);
+  const details = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!isOpen) return;
     const prior = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -22,87 +47,112 @@ export function ExecutiveReportModal({ isOpen, onClose, data }: Props) {
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose();
       if (event.key !== 'Tab') return;
-      const controls = Array.from(modal.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') || []);
-      const first = controls[0], last = controls.at(-1);
-      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
-      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      const controls = Array.from(modal.current?.querySelectorAll<HTMLButtonElement>('button:not(:disabled)') ?? []);
+      const first = controls[0];
+      const last = controls.at(-1);
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
     };
     document.addEventListener('keydown', handleKey);
-    return () => { document.body.style.overflow = overflow; document.removeEventListener('keydown', handleKey); prior?.focus(); };
+    return () => {
+      document.body.style.overflow = overflow;
+      document.removeEventListener('keydown', handleKey);
+      prior?.focus();
+    };
   }, [isOpen, onClose]);
-  if (!isOpen || typeof document === 'undefined') return null;
-  const rows = reportRows(data);
-  const filename = `${APP_FILE_PREFIX}-resumen-${new Date(data.generated_at).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })}`;
-  const csv = () => {
-    const url = URL.createObjectURL(new Blob([reportCsv(data)], { type: 'text/csv;charset=utf-8;' }));
-    const link = document.createElement('a'); link.href = url; link.download = `${filename}.csv`; link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  };
-  const pdf = async () => {
-    setGenerating(true); setError('');
-    try {
-      const { jsPDF } = await import('jspdf');
-      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
-      doc.setProperties({ title: `${APP_NAME} - Resumen de datos guardados`, author: APP_NAME });
-      const pageHeight = doc.internal.pageSize.getHeight();
-      let y = 0;
-      const page = () => {
-        if (y) doc.addPage();
-        doc.setFillColor(21, 21, 21); doc.rect(0, 0, 210, 28, 'F');
-        doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
-        doc.text(APP_NAME, 15, 12);
-        doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-        doc.text('Resumen de datos guardados', 15, 21);
-        doc.setTextColor(71, 85, 105); doc.setFont('helvetica', 'normal'); doc.setFontSize(9);
-        doc.text(`Consulta: ${snapshotDate(data.generated_at)} | Historico almacenado`, 15, 36);
-        y = 47;
-      };
-      page();
-      let section = '';
-      for (const row of rows) {
-        const value = typeof row.value === 'number' ? metric(row.value) : row.value;
-        doc.setFontSize(10);
-        const lines: string[] = doc.splitTextToSize(`${row.label}: ${value}`, 178);
-        doc.setFontSize(8);
-        const note: string[] = row.note ? doc.splitTextToSize(row.note, 178) : [];
-        const blockHeight = lines.length * 5 + note.length * 4 + 6 + (section !== row.section ? 10 : 0);
-        if (y + blockHeight > pageHeight - 18) { page(); section = ''; }
-        if (section !== row.section) {
-          section = row.section; doc.setFont('helvetica', 'bold'); doc.setFontSize(11); doc.setTextColor(34, 128, 77);
-          doc.text(section, 15, y); y += 8;
-        }
-        doc.setTextColor(15, 23, 42); doc.setFont('helvetica', 'normal'); doc.setFontSize(10);
-        doc.text(lines, 15, y); y += lines.length * 5;
-        if (note.length) { doc.setFontSize(8); doc.setTextColor(71, 85, 105); doc.text(note, 15, y); y += note.length * 4; }
-        y += 6;
-      }
-      const count = doc.getNumberOfPages();
-      for (let n = 1; n <= count; n++) { doc.setPage(n); doc.setFontSize(8); doc.setTextColor(100); doc.text(`${APP_NAME} | ${n} / ${count}`, 195, pageHeight - 9, { align: 'right' }); }
-      doc.save(`${filename}.pdf`);
-    } catch { setError('No se pudo generar el PDF. Puedes reintentar o imprimir el informe.'); }
-    finally { setGenerating(false); }
-  };
 
-  return createPortal(<div className={styles['modal-overlay']} onClick={onClose}>
-    <div ref={modal} role="dialog" aria-modal="true" aria-labelledby="metrics-report-title" className={styles['modal-container']} onClick={event => event.stopPropagation()}>
-      <header className={styles['modal-header-bar']}>
-        <div className={styles['header-left']}><FileText size={20} /><h3 id="metrics-report-title">Informe de datos guardados</h3></div>
-        <div className={styles['header-actions']}>
-          <button className="btn-primary" disabled={generating} onClick={() => void pdf()}><Download size={15} />{generating ? 'Generando…' : 'Descargar PDF'}</button>
-          <button className="btn-secondary" onClick={csv}><FileSpreadsheet size={15} />Exportar CSV</button>
-          <button className="btn-secondary" onClick={() => window.print()}><Printer size={15} />Imprimir</button>
-          <button className={styles['close-btn']} onClick={onClose} aria-label="Cerrar informe"><X size={20} /></button>
+  if (!isOpen || typeof document === 'undefined') return null;
+
+  const overview = reportOverview(data);
+  const filename = `${APP_FILE_PREFIX}-indicadores-${new Date(data.generated_at).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' })}`;
+
+  function exportCsv() {
+    const url = URL.createObjectURL(new Blob([reportCsv(data)], { type: 'text/csv;charset=utf-8;' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${filename}.csv`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function exportPdf() {
+    setGenerating(true);
+    setError('');
+    try {
+      const { createAnalyticsReportPdf } = await import('@/lib/analytics-report-pdf');
+      createAnalyticsReportPdf(data).save(`${filename}.pdf`);
+    } catch {
+      setError('No se pudo generar el PDF. Puedes reintentar o imprimir el informe.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
+  return createPortal(<div className={styles.overlay} onClick={onClose}>
+    <div ref={modal} role="dialog" aria-modal="true" aria-labelledby="metrics-report-title" className={styles.modal} onClick={event => event.stopPropagation()}>
+      <header className={styles.toolbar}>
+        <div className={styles.toolbarTitle}><BarChart3 size={19} aria-hidden="true" /><h2 id="metrics-report-title">Informe de indicadores</h2></div>
+        <div className={styles.actions}>
+          <button type="button" className="btn-secondary" onClick={exportCsv}><FileSpreadsheet size={15} aria-hidden="true" /> Exportar CSV</button>
+          <button type="button" className="btn-secondary" onClick={() => window.print()}><Printer size={15} aria-hidden="true" /> Imprimir</button>
+          <button type="button" className="btn-primary" disabled={generating} onClick={() => void exportPdf()}><Download size={15} aria-hidden="true" /> {generating ? 'Generando…' : 'Descargar PDF'}</button>
+          <button type="button" className={styles.close} onClick={onClose} aria-label="Cerrar informe"><X size={21} aria-hidden="true" /></button>
         </div>
       </header>
-      <div className={styles['modal-content-scroll']}>
-        {error && <p role="alert">{error}</p>}
-        <article className={styles['report-paper']}>
-          <header className={styles['paper-header']}><div className={styles['gov-badge']}><span className={styles['gov-entity']}>{APP_NAME}</span><h1 className={styles['gov-title']}>Resumen del histórico guardado</h1><p className={styles['gov-subtitle']}>Consulta: {snapshotDate(data.generated_at)}</p></div></header>
-          <div className={styles['summary-banner']}>{data.scope} Las clasificaciones y estados históricos están sujetos a revisión. Este informe no acredita despachos, soluciones ni firmas institucionales.</div>
-          {Array.from(new Set(rows.map(row => row.section))).map(section => <section key={section}>
-            <h2 className={styles['section-title']}>{section}</h2>
-            <table className={styles['report-table']}><thead><tr><th>Indicador</th><th>Valor</th></tr></thead><tbody>{rows.filter(row => row.section === section).map(row => <tr key={row.label}><td>{row.label}{row.note && <small className={styles['row-note']}>{row.note}</small>}</td><td>{typeof row.value === 'number' ? metric(row.value) : row.value}</td></tr>)}</tbody></table>
-          </section>)}
+      <div className={styles.viewport}>
+        {error && <p className={styles.error} role="alert">{error}</p>}
+        <article className={styles.report}>
+          <header className={styles.hero}>
+            <div>
+              <p className={styles.brand}>{APP_NAME}</p>
+              <h2>Panorama del período</h2>
+              <p className={styles.timestamp}>Consulta del {snapshotDate(data.generated_at)} · Hora de Colombia</p>
+            </div>
+            <div className={styles.period}>
+              <CalendarDays size={18} aria-hidden="true" />
+              <div><span>Período analizado</span><strong>{overview.period}</strong></div>
+            </div>
+          </header>
+
+          <dl className={styles.cards}>
+            {overview.cards.map(card => <div key={card.label} className={styles.card} data-color={card.color}>
+              <dt>{card.label}</dt>
+              <dd><strong>{metric(card.value)}</strong><small>{card.note}</small></dd>
+            </div>)}
+          </dl>
+
+          <section className={styles.overview} aria-labelledby="report-distributions">
+            <div className={styles.sectionHeading}>
+              <div>
+                <h2 id="report-distributions">Distribución de los datos</h2>
+                <p className={styles.scaleNote}>Cada gráfico usa como referencia su valor más alto.</p>
+              </div>
+              <button type="button" className={styles.detailsLink} onClick={() => {
+                details.current?.focus({ preventScroll: true });
+                details.current?.scrollIntoView({ block: 'start' });
+              }}>Ver datos y definiciones <ArrowDown size={15} aria-hidden="true" /></button>
+            </div>
+            <div className={styles.charts}>{overview.charts.map(chart => <Chart key={chart.title} chart={chart} />)}</div>
+          </section>
+
+          <section ref={details} className={styles.details} tabIndex={-1} aria-labelledby="report-details">
+            <h2 id="report-details">Datos y definiciones</h2>
+            <div className={styles.tables}>
+              {reportGroups(data).map(group => <table key={group.title} className={styles.table}>
+                <caption>{group.title}</caption>
+                <thead><tr><th scope="col">Indicador</th><th scope="col">Valor</th></tr></thead>
+                <tbody>{group.rows.map(row => <tr key={row.label}>
+                  <th scope="row">{row.label}{row.note && <small>{row.note}</small>}</th>
+                  <td>{typeof row.value === 'number' ? metric(row.value) : row.value}</td>
+                </tr>)}</tbody>
+              </table>)}
+            </div>
+          </section>
         </article>
       </div>
     </div>

@@ -29,7 +29,7 @@ export function useAnalyticsOverview(range?:import('@/lib/periods').DateRange) {
     setLoading(true); setError(''); setData(null);
     request.current = controller;
     void load(controller);
-    return () => controller.abort();
+    return () => request.current?.abort();
   }, [load]);
   return { data, loading, error, refresh };
 }

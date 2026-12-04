@@ -4,6 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import styles from './TopBar.module.scss';
 import { ThemeToggle } from './ThemeToggle';
+import { LoadingNotice } from './LoadingNotice';
 import { Menu, LogOut, ChevronDown, Bell } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { API } from '@/lib/api/client';
@@ -39,7 +40,8 @@ export function TopBar({ onToggleMenu, isMenuOpen = true }: TopBarProps) {
   const { user, logout } = useAuth();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [alerts, setAlerts] = useState<AlertItem[]>([]);
+  const [alerts, setAlerts] = useState<AlertItem[] | null>(null);
+  const [alertsError, setAlertsError] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
@@ -48,12 +50,12 @@ export function TopBar({ onToggleMenu, isMenuOpen = true }: TopBarProps) {
     if (!notifOpen) return;
     const controller = new AbortController();
     API.cases.getPage(new URLSearchParams({limit:'5',skip:'0'}), {signal:controller.signal})
-      .then(page => setAlerts(page.items.map(c => ({
+      .then(page => { if (!controller.signal.aborted) setAlerts(page.items.map(c => ({
         id:c.id, title:c.title, desc:c.content.slice(0,80),
         time:c.date_time || 'Fecha no disponible',
         icon:getCategoryIcon(c.category,c.priority), priority:c.priority,
-      }))))
-      .catch(() => { if (!controller.signal.aborted) setAlerts([]); });
+      }))); })
+      .catch(() => { if (!controller.signal.aborted) setAlertsError(true); });
     return () => controller.abort();
   }, [notifOpen, user?.id]);
 
@@ -107,10 +109,12 @@ export function TopBar({ onToggleMenu, isMenuOpen = true }: TopBarProps) {
             type="button"
             className={[styles['bell-btn'], notifOpen ? styles.active : ''].join(' ')}
             onClick={() => {
+              if (!notifOpen) { setAlerts(null); setAlertsError(false); }
               setNotifOpen(!notifOpen);
               setDropdownOpen(false);
             }}
             aria-label="Ver casos recientes"
+            aria-expanded={notifOpen}
           >
             <Bell size={18} />
           </button>
@@ -125,7 +129,9 @@ export function TopBar({ onToggleMenu, isMenuOpen = true }: TopBarProps) {
                 <span>Hasta cinco registros</span>
               </div>
               <div className={styles['notifications-list']}>
-                {alerts.map((n) => (
+                {alertsError ? <p role="alert" className={styles['notification-item']}>No se pudieron cargar los casos recientes.</p> : !alerts ? (
+                  <LoadingNotice label="Cargando casos recientes…" />
+                ) : !alerts.length ? <p className={styles['notification-item']}>No hay casos recientes.</p> : alerts.map((n) => (
                   <Link
                     key={n.id}
                     href={`/cases/${n.id}`}

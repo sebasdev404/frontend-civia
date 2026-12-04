@@ -4,7 +4,7 @@ import React, { useEffect, useRef } from 'react';
 import { MapContainer, TileLayer, CircleMarker, Popup, useMap, ZoomControl } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 
-import type { MapIncident } from './types';
+import { mapPriorities, type MapIncident } from './types';
 
 export interface LeafletMapInnerProps {
   incidents: MapIncident[];
@@ -127,14 +127,15 @@ export default function LeafletMapInner({
 
       {incidents.map((inc) => {
         const isSelected = selectedIncident?.id === inc.id;
-        const color = inc.priority === 'Alta' ? '#ef4444' : inc.priority === 'Media' ? '#f59e0b' : inc.priority === 'Baja' ? '#10b981' : '#94a3b8';
-        const baseRadius = inc.priority === 'Alta' ? 14 : inc.priority === 'Media' ? 10 : 8;
+        const { color, label } = mapPriorities[inc.priority];
+        const high = inc.priority === 'Alta' || inc.priority === 'Crítica';
+        const baseRadius = high ? 14 : inc.priority === 'Media' ? 10 : 8;
         const radius = isSelected ? baseRadius + 6 : baseRadius;
 
         return (
           <React.Fragment key={inc.id}>
             {/* Anillo exterior pulsante para incidentes de alta prioridad o recién llegados */}
-            {(inc.isNew || inc.priority === 'Alta') && (
+            {(inc.isNew || high) && (
               <CircleMarker
                 center={[inc.lat, inc.lng]}
                 radius={radius + 10}
@@ -166,7 +167,7 @@ export default function LeafletMapInner({
                 <div style={{ padding: '6px', maxWidth: '250px', color: '#0f172a' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
                     <span style={{ fontSize: '11px', fontWeight: 800, color: color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      ● {inc.priority === 'Alta' ? 'Prioridad Alta' : inc.priority === 'Media' ? 'Media' : inc.priority === 'Baja' ? 'Baja' : 'Sin determinar'}
+                      ● {label}
                     </span>
                     <span style={{ fontSize: '10px', color: '#64748b', fontFamily: 'monospace' }}>{inc.id}</span>
                   </div>

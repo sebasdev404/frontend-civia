@@ -172,8 +172,8 @@ function LoginContent() {
       <div className={styles['login-card']}>
         {/* Cabecera de Marca */}
         <div className={styles['brand-header']}>
-          <Image src={logo} alt="Ordenemos a Neiva" width={112} loading="eager" className={styles['brand-logo']} />
-          <p className={styles['brand-motto']}>{'"Ordenemos a Neiva"'}</p>
+          <Image src={logo} alt="Orden para Neiva" width={112} loading="eager" className={styles['brand-logo']} />
+          <p className={styles['brand-motto']}>{'"Orden para Neiva"'}</p>
         </div>
 
         {searchParams.get('reason') === 'expired' && <div className={styles['info-banner']} role="status">Tu sesión terminó. Inicia sesión para continuar donde estabas.</div>}
@@ -425,7 +425,7 @@ function LoginContent() {
                   </>
                 ) : (
                   <>
-                    <span>Guardar y Entrar a Ordenemos a Neiva</span>
+                    <span>Guardar y Entrar a Orden para Neiva</span>
                     <ArrowRight size={18} />
                   </>
                 )}
@@ -452,7 +452,7 @@ function LoginContent() {
             </div>
             <h3 className={styles['success-title']}>¡Contraseña Restablecida!</h3>
             <p className={styles['success-desc']}>
-              Tu contraseña se actualizó y los accesos anteriores quedaron invalidados. Entrando a Ordenemos a Neiva…
+              Tu contraseña se actualizó y los accesos anteriores quedaron invalidados. Entrando a Orden para Neiva…
             </p>
             <div style={{ marginTop: '1rem', display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--text-link)', fontWeight: 600, fontSize: '0.875rem' }}>
               <Loader2 size={18} className="animate-spin" />

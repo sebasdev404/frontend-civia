@@ -5,6 +5,7 @@ import { RefreshCw, FileText } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useAnalyticsOverview } from '@/hooks/useAnalyticsOverview';
 import { StartHere } from '@/components/ui/WorkspaceNavigation';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import { ExecutiveReportModal } from '@/components/reports/ExecutiveReportModal';
 import { CaseMetrics, CaptureMetrics, SnapshotStatus, MetricCard } from '@/components/analytics/AnalyticsViews';
 import styles from '@/components/analytics/AnalyticsViews.module.scss';
@@ -27,7 +28,7 @@ export default function DashboardPage() {
       {user?.department && <Link className="btn-secondary" href={`/cases?view=cases&department=${encodeURIComponent(user.department)}`}>Dependencia: {user.department}</Link>}
       {user?.role === 'ADMIN' && <Link className="btn-secondary" href="/settings?view=services">Estado de servicios</Link>}
     </nav>
-    {loading && <p className={styles.loading} role="status">Consultando las cifras guardadas…</p>}
+    {loading && <LoadingNotice label="Consultando las cifras guardadas…" />}
     {error && <div className={styles.error} role="alert"><strong>No se pudo cargar el resumen</strong><p>{error}</p><button className="btn-secondary" onClick={() => void refresh()}>Reintentar</button></div>}
     {data && <>
       <SnapshotStatus data={data} />

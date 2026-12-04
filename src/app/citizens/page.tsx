@@ -10,6 +10,7 @@ import {
 import CitizenCreateModal from '@/components/citizens/CitizenCreateModal';
 import CitizenImportModal from '@/components/citizens/CitizenImportModal';
 import CitizenSourceModal from '@/components/citizens/CitizenSourceModal';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import CitizenDeleteModal, { type CitizenDeleteTarget } from '@/components/citizens/CitizenDeleteModal';
 import { useAuth } from '@/context/AuthContext';
 import { API } from '@/lib/api/client';
@@ -493,7 +494,8 @@ export default function CitizensPage() {
           <button type="button" className={styles['delete-btn']} disabled={loading || selectedCitizens.size === 0} onClick={() => setDeleteTargets([...selectedCitizens.values()])}><Trash2 size={15} />Eliminar seleccionados ({selectedCitizens.size})</button>
         </div>
       </div>}
-      <div className={styles['citizens-table-card']} role="region" aria-label="Directorio de ciudadanos" aria-describedby="citizens-table-scroll-hint" tabIndex={0} data-horizontal-scroll>
+      {loading && <LoadingNotice label="Cargando ciudadanos…" />}
+      <div className={styles['citizens-table-card']} role="region" aria-label="Directorio de ciudadanos" aria-describedby="citizens-table-scroll-hint" tabIndex={0} data-horizontal-scroll aria-busy={loading}>
         <p id="citizens-table-scroll-hint" className="table-scroll-hint">Desliza la tabla para consultar todas las columnas y acciones.</p>
         <table className={styles.table}>
           <thead className={styles['table-head']}>
@@ -508,15 +510,15 @@ export default function CitizensPage() {
             </tr>
           </thead>
           <tbody className={styles['table-body']}>
-            {filteredCitizens.length === 0 ? (
+            {filteredCitizens.length === 0 ? !loading && (
               <tr>
                 <td colSpan={canDelete ? 7 : 6} style={{ textAlign: 'center', padding: '3.5rem 1.5rem', background: 'rgba(15, 23, 42, 0.4)' }}>
                   <ShieldCheck size={42} style={{ color: '#38bdf8', margin: '0 auto 12px' }} />
                   <p style={{ margin: '0 0 6px', fontWeight: 700, fontSize: '1rem', color: '#f8fafc' }}>
-                    {loading ? 'Cargando ciudadanos…' : listError ? 'No se pudo cargar la base' : 'No hay ciudadanos con estos filtros'}
+                    {listError ? 'No se pudo cargar la base' : 'No hay ciudadanos con estos filtros'}
                   </p>
                   <p style={{ margin: 0, fontSize: '0.8125rem', color: '#94a3b8', maxWidth: '580px', marginInline: 'auto', lineHeight: 1.5 }}>
-                    {listError || (loading ? 'Consultando los registros guardados.' : 'Ajusta la búsqueda o sube un archivo con el botón «Subir Base de Datos».')}
+                    {listError || 'Ajusta la búsqueda o sube un archivo con el botón «Subir Base de Datos».'}
                   </p>
                 </td>
               </tr>
@@ -995,10 +997,7 @@ export default function CitizensPage() {
             <div className={styles['modal-body']} style={{ padding: '20px 24px', overflowY: 'auto' }}>
               {historyError && <p role="alert">{historyError} Reabre el historial para revisar la versión actual antes de guardar.</p>}
               {loadingHistory ? (
-                <div style={{ padding: '60px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
-                  <RefreshCw size={32} className="spin" style={{ margin: '0 auto 12px', display: 'block', color: 'var(--blue-500)' }} />
-                  <p style={{ margin: 0, fontSize: '0.9rem' }}>Consultando publicaciones y generando propuestas de respuesta con IA...</p>
-                </div>
+                <LoadingNotice label="Consultando el historial y las propuestas de respuesta…" />
               ) : selectedCitizenHistory?.comments?.length === 0 ? (
                 <div style={{ padding: '40px 20px', textAlign: 'center', color: 'var(--text-muted)' }}>
                   <MessageSquare size={32} style={{ margin: '0 auto 10px', display: 'block', opacity: 0.5 }} />
@@ -1354,7 +1353,7 @@ export default function CitizensPage() {
             {/* Footer del Modal */}
             <div className={styles['modal-footer']} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
               <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                Ordenemos a Neiva • Escucha y gestión ciudadana
+                Orden para Neiva • Escucha y gestión ciudadana
               </div>
               <button 
                 type="button" 

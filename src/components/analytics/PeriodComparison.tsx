@@ -1,7 +1,9 @@
 'use client';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import {useEffect,useRef,useState} from 'react';
 import {API} from '@/lib/api/client';
 import {ComparisonData,ComparisonUnit,DateRange} from '@/lib/periods';
+import { ComparisonTotal } from './ComparisonTotal';
 import styles from './PeriodAnalysis.module.scss';
 
 const units={month:{plural:'meses',single:'mes',field:'Mes',input:'month'},week:{plural:'semanas',single:'semana',field:'Semana',input:'week'},day:{plural:'fechas',single:'fecha',field:'Fecha',input:'date'}} as const;
@@ -17,6 +19,8 @@ export default function PeriodComparison({postId='',onPeriodChange,embedded=fals
   const [data,setData]=useState<ComparisonData|null>(null),[error,setError]=useState(''),[loading,setLoading]=useState(false);
   const request=useRef<AbortController|null>(null);
   const labels=units[unit];
+  const showEmoji=data?.periods.some(row=>row.emoji_only);
+  const showSymbols=data?.periods.some(row=>row.symbols_only);
   useEffect(()=>{
     // eslint-disable-next-line react-hooks/set-state-in-effect -- A different publication needs a new explicit query.
     setData(null);setError('');setLoading(false);
@@ -51,15 +55,17 @@ export default function PeriodComparison({postId='',onPeriodChange,embedded=fals
       {!!selected.length&&<button type="button" className="btn-ghost" onClick={()=>{invalidate();setSelected([]);}}>Limpiar selección</button>}
     </div>
     <p>Se cuentan comentarios de Facebook por su fecha en Colombia{postId?', solo de la publicación seleccionada':', de todas las publicaciones'}. El rango Desde / Hasta no limita esta comparación. Apoyos y críticas excluyen pendientes y ambiguos.</p>
-    {loading&&<p role="status">Consultando {selected.length} {selected.length===1?labels.single:labels.plural}…</p>}{error&&<p role="alert">{error}</p>}
+    {loading&&<LoadingNotice label={`Consultando ${selected.length} ${selected.length===1?labels.single:labels.plural}…`} />}{error&&<p role="alert">{error}</p>}
     {data&&<>
       <h3>{data.periods.length===1?'Resultado de la consulta':'Resultados de la comparación'}</h3>
+      <ComparisonTotal label="Total de comentarios de las fechas seleccionadas" value={data.periods.reduce((sum, row) => sum + row.comments, 0)} />
       {!!data.unknown_dates&&<p>{data.unknown_dates.toLocaleString('es-CO')} comentarios del histórico sin fecha interpretable no se asignan a estas fechas.</p>}
       <div className={styles.scroll} role="region" aria-label="Comparación de períodos" tabIndex={0}><table>
-        <thead><tr><th>{labels.field}</th><th>Capturados</th><th>A favor</th><th>Críticas</th><th>Mixtos</th><th>Neutrales</th><th>Por revisar</th>{data.periods.length>1&&<th>Cambio de volumen</th>}</tr></thead>
+        <thead><tr><th>{labels.field}</th><th>Capturados</th><th>A favor</th><th>Críticas</th><th>Mixtos</th><th>Sin postura</th><th>Por revisar</th>{showEmoji&&<th>Solo emojis</th>}{showSymbols&&<th>Solo signos</th>}{data.periods.length>1&&<th>Cambio de volumen</th>}</tr></thead>
         <tbody>{data.periods.map((row,index)=>{const previous=data.periods[index-1];return <tr key={row.key}>
           <td style={{minWidth:190}}><button type="button" className="btn-ghost" onClick={()=>onPeriodChange({date_from:row.date_from,date_to:row.date_to})}>{displayPeriod(row.key,unit)}</button>{unit!=='day'&&<div><span style={{whiteSpace:'nowrap'}}>{row.date_from}</span> → <span style={{whiteSpace:'nowrap'}}>{row.date_to}</span></div>}</td>
           <td>{row.comments}</td><td>{row.support}</td><td>{row.criticism}</td><td>{row.mixed}</td><td>{row.neutral}</td><td>{row.review}</td>
+          {showEmoji&&<td>{row.emoji_only??0}</td>}{showSymbols&&<td>{row.symbols_only??0}</td>}
           {data.periods.length>1&&<td>{!previous?'Base de comparación':previous.comments===0?'Sin base anterior':`${((row.comments-previous.comments)*100/previous.comments).toFixed(1)} % frente a ${displayPeriod(previous.key,unit)}`}</td>}
         </tr>})}</tbody>
       </table></div><p>Resultados ordenados por fecha. El cambio de volumen compara cada fila con la anterior. Pulsa una fecha para abrir su detalle en esta vista.</p>

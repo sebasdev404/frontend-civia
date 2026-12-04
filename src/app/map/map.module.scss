@@ -136,7 +136,7 @@
   flex-direction: column;
   gap: 0.5rem;
 
-  label {
+  label, > strong {
     font-size: 0.8125rem;
     font-weight: 700;
     color: var(--text-secondary);
@@ -167,16 +167,17 @@
   }
 }
 
-// Botones de Prioridad en Cuadrícula 2x2
 .priority-pills {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
   width: 100%;
 }
 
 .pill-btn {
-  padding: 8px 12px;
+  min-height: 40px;
+  min-width: 0;
+  padding: 7px 8px;
   font-size: 0.8125rem;
   font-weight: 600;
   border-radius: var(--radius-md);
@@ -187,6 +188,7 @@
   transition: all var(--transition);
   @include flex(row, center, space-between, 6px);
 
+  > span:first-child { display: flex; align-items: center; gap: 4px; min-width: 0; text-align: left; }
   &:hover {
     background: var(--bg-hover);
     color: var(--text-primary);
@@ -204,29 +206,20 @@
     }
   }
 
-  &.alta.active {
-    background: var(--action-danger);
-    border-color: var(--red-600);
-  }
-
-  &.media.active {
-    background: var(--action-warning);
-    border-color: var(--amber-600);
-  }
-
-  &.baja.active {
-    background: var(--action-success);
-    border-color: var(--emerald-600);
-  }
 }
+
+.priority-dot { width: 8px; height: 8px; flex: 0 0 8px; border-radius: 50%; }
+.rank-title { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 13px; font-weight: 700; }
+.map-feedback { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px; color: var(--red-600); }
 
 .pill-count {
   font-size: 0.8125rem;
   font-weight: 700;
-  padding: 2px 7px;
+  padding: 2px 5px;
   border-radius: var(--radius-full);
   background: var(--bg-card);
   color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
 }
 
 .filter-select {

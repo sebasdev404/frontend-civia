@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ArrowRight, ExternalLink, Heart, MessageSquare, RefreshCw, Search, ShieldAlert, ThumbsUp } from 'lucide-react';
 import { API, type PublicationSource, type PublicationSummary } from '@/lib/api/client';
 import { Pagination } from '@/components/ui/Pagination';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import { SyncStatus } from '@/components/publications/SyncStatus';
 import { useSyncJob } from '@/components/publications/useSyncJob';
 import styles from '@/app/publications/publications.module.scss';
@@ -70,7 +71,7 @@ export function SocialPublications() {
       <button type="button" className="btn-primary" disabled={starting || sync.active || !source} onClick={start}><RefreshCw size={16} />{starting ? 'Iniciando…' : sync.active ? 'Actualizando en segundo plano…' : sourceId === 'johan' ? 'Actualizar redes conectadas' : 'Comprobar acceso y actualizar'}</button>
     </header>
     <div className={styles.sources} role="group" aria-label="Fuente de publicaciones">{sources.map(item => <button type="button" key={item.id} aria-pressed={sourceId === item.id} onClick={() => router.push(`/publications?source=${encodeURIComponent(item.id)}`, { scroll: false })}>
-      <strong>{item.name}</strong><span>{metric(item.posts_count)} publicaciones capturadas</span><small>{item.status === 'missing_permissions' ? 'Permisos de Meta pendientes' : item.status === 'not_checked' ? 'Acceso por comprobar' : item.status === 'connected' ? 'Redes conectadas a Ordenemos a Neiva' : item.status === 'available' ? 'Lectura autorizada por Meta' : 'Acceso no disponible'}</small>
+      <strong>{item.name}</strong><span>{metric(item.posts_count)} publicaciones capturadas</span><small>{item.status === 'missing_permissions' ? 'Permisos de Meta pendientes' : item.status === 'not_checked' ? 'Acceso por comprobar' : item.status === 'connected' ? 'Redes conectadas a Orden para Neiva' : item.status === 'available' ? 'Lectura autorizada por Meta' : 'Acceso no disponible'}</small>
     </button>)}</div>
     {source && sourceId !== 'johan' && <section className={styles.sourceNotice}><ShieldAlert size={21} /><div><strong>{source.name} · Estado de acceso</strong><p>{source.detail}</p><a href={source.url} target="_blank" rel="noopener noreferrer">Ver perfil aportado en Facebook <ExternalLink size={14} /></a></div></section>}
     <SyncStatus job={sync.job} />
@@ -82,13 +83,13 @@ export function SocialPublications() {
     </div>
     <p className={styles.hint}>Se muestran datos ya guardados. “—” significa que Meta no entregó esa métrica. La sincronización consulta publicaciones recientes y no espera al análisis de IA.</p>
     <Pagination label="Páginas de publicaciones" itemLabel="publicaciones" page={Math.floor(offset / size) + 1} pageSize={size} total={total} disabled={loading} onPageChange={page => { setOffset((page - 1) * size); window.scrollTo({ top: 0, behavior: 'instant' }); }} onPageSizeChange={value => { setSize(value); setOffset(0); }} />
-    {loading && !posts.length ? <p className={styles.empty} role="status">Cargando publicaciones guardadas…</p> : posts.length ? <div className={styles.grid}>{posts.map(post => <article className={styles.card} key={post.id}>
+    {loading ? <LoadingNotice label="Cargando publicaciones guardadas…" /> : posts.length ? <div className={styles.grid}>{posts.map(post => <article className={styles.card} key={post.id}>
       <div className={styles.cover}>{post.thumbnail_url ? <img src={post.thumbnail_url} alt="" loading="lazy" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none'; }} /> : <MessageSquare size={28} />}<span>{post.source} · {post.media_type === 'video' ? 'Video' : 'Publicación'}</span></div>
       <div className={styles.cardBody}><small>{dateLabel(post.published_at)}</small><h2>{post.title}</h2><p className={styles.preview}>{post.message}</p>
         <div className={styles.metrics}><div><ThumbsUp size={15} /><strong>{metric(post.likes_count)}</strong><span>Me gusta</span></div><div><Heart size={15} /><strong>{metric(post.reactions_count)}</strong><span>Reacciones</span></div><div><MessageSquare size={15} /><strong>{metric(post.total_comments)}</strong><span>Comentarios</span></div></div>
         <Link href={`/publications/${sourceId}/${encodeURIComponent(post.id)}`} className="btn-secondary">Ver publicación y comentarios <ArrowRight size={15} /></Link>
       </div>
-    </article>)}</div> : <div className={styles.empty}><h2>{sourceId === 'johan' ? 'No hay publicaciones con estos filtros' : 'Todavía no hay capturas de esta fuente'}</h2><p>{sourceId === 'johan' ? 'Cambia la búsqueda o actualiza las redes conectadas.' : 'El perfil está registrado. Para importar sus publicaciones, Meta debe autorizar su lectura; el enlace público por sí solo no concede ese acceso.'}</p></div>}
+    </article>)}</div> : !error && <div className={styles.empty}><h2>{sourceId === 'johan' ? 'No hay publicaciones con estos filtros' : 'Todavía no hay capturas de esta fuente'}</h2><p>{sourceId === 'johan' ? 'Cambia la búsqueda o actualiza las redes conectadas.' : 'El perfil está registrado. Para importar sus publicaciones, Meta debe autorizar su lectura; el enlace público por sí solo no concede ese acceso.'}</p></div>}
     <Pagination label="Páginas inferiores de publicaciones" itemLabel="publicaciones" page={Math.floor(offset / size) + 1} pageSize={size} total={total} disabled={loading} onPageChange={page => { setOffset((page - 1) * size); window.scrollTo({ top: 0, behavior: 'instant' }); }} />
   </section>;
 }

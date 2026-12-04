@@ -22,6 +22,7 @@ export interface AnalyticsOverview {
   contextual: {
     source: string; captured_text_comments: number; analyzed: number; pending: number; review: number;
     usable: number; stances: Record<string, number>;
+    emoji_only?: number; symbols_only?: number;
   };
   territorial: {
     stored: number; traceable_rows: number; captured_mentions: number; excluded_rows: number;

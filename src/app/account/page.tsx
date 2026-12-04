@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { KeyRound, LogOut, RefreshCw, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import { API } from '@/lib/api/client';
 import { PASSWORD_PATTERN, PASSWORD_RULES, passwordPolicyError } from '@/lib/password-policy';
 import styles from './account.module.scss';
@@ -16,7 +17,12 @@ export default function AccountPage() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [sessions, setSessions] = useState<Awaited<ReturnType<typeof API.auth.sessions>> | null>(null);
-  const loadSessions = useCallback(() => API.auth.sessions().then(setSessions).catch(() => setSessions(null)), []);
+  const [loadingSessions, setLoadingSessions] = useState(true);
+  const loadSessions = useCallback(() => {
+    setLoadingSessions(true);
+    return API.auth.sessions().then(setSessions).catch(() => setSessions(null)).finally(() => setLoadingSessions(false));
+  }, []);
+  // eslint-disable-next-line react-hooks/set-state-in-effect -- The effect starts the access list request.
   useEffect(() => { void loadSessions(); }, [loadSessions]);
 
   async function changePassword(event: React.FormEvent) {
@@ -53,8 +59,8 @@ export default function AccountPage() {
       <aside className={styles.panel} aria-labelledby="sessions-title">
         <ShieldCheck size={22} /><h2 id="sessions-title">Tus accesos</h2>
         <strong>{user?.full_name}</strong><p>{user?.email}</p>
-        {sessions ? <><p>{sessions.length} {sessions.length === 1 ? 'sesión vigente' : 'sesiones vigentes'}</p><ul className={styles.sessions}>{sessions.map((item, index) => <li key={`${item.created_at}:${index}`}><strong>{item.is_current ? 'Sesión actual' : 'Otro acceso'}</strong><span>Inicio: {new Date(item.created_at).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</span></li>)}</ul></> : <p>No se pudo consultar el listado de accesos.</p>}
-        <button className="btn-secondary" disabled={busy} onClick={() => void loadSessions()}><RefreshCw size={16} />Actualizar accesos</button>
+        {loadingSessions ? <LoadingNotice label="Cargando tus accesos…" variant="inline" /> : sessions ? <><p>{sessions.length} {sessions.length === 1 ? 'sesión vigente' : 'sesiones vigentes'}</p><ul className={styles.sessions}>{sessions.map((item, index) => <li key={`${item.created_at}:${index}`}><strong>{item.is_current ? 'Sesión actual' : 'Otro acceso'}</strong><span>Inicio: {new Date(item.created_at).toLocaleString('es-CO', { timeZone: 'America/Bogota' })}</span></li>)}</ul></> : <p role="alert">No se pudo consultar el listado de accesos.</p>}
+        <button className="btn-secondary" disabled={busy || loadingSessions} onClick={() => void loadSessions()}><RefreshCw size={16} />Actualizar accesos</button>
         <div className={styles.closeSessions}><p>Cerrar todos los accesos también termina la sesión de esta ventana.</p>
           {confirmAll ? <><button className="btn-primary" disabled={busy} onClick={async () => { setBusy(true); await logoutAll(); setBusy(false); }}>Confirmar cierre</button><button className="btn-secondary" disabled={busy} onClick={() => setConfirmAll(false)}>Cancelar</button></> : <button className="btn-secondary" disabled={busy} onClick={() => setConfirmAll(true)}><LogOut size={16} />Cerrar todos los accesos</button>}
         </div>

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import { API } from '@/lib/api/client';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import styles from '@/app/citizens/citizens.module.scss';
 
 interface SourceCitizen {
@@ -23,7 +24,7 @@ export default function CitizenSourceModal({ id, onClose }: { id: string; onClos
   return <div className={styles['modal-overlay']} onClick={onClose}><section className={styles['modal-card']} role="dialog" aria-modal="true" aria-labelledby="citizen-source-title" onClick={e => e.stopPropagation()} style={{ maxWidth: 760, maxHeight: '90vh', overflowY: 'auto' }}>
     <div className={styles['modal-header']}><h3 id="citizen-source-title">Origen y datos{citizen ? ` · ${citizen.name}` : ''}</h3><button type="button" aria-label="Cerrar" className={styles['modal-close-btn']} onClick={onClose}><X size={20} /></button></div>
     <div className={styles['modal-body']}>
-      {error ? <p role="alert">{error}</p> : !citizen ? <p role="status">Cargando…</p> : citizen.source_data ? <>
+      {error ? <p role="alert">{error}</p> : !citizen ? <LoadingNotice label="Cargando la información de origen…" /> : citizen.source_data ? <>
         <p><strong>Origen:</strong> {citizen.contact_origin || 'No registrado en la carga original'}</p>
         {citizen.origin_observation && <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{citizen.origin_observation}</p>}
         <p>{citizen.source_data.file_name ? `${citizen.source_data.file_name} · ${citizen.source_data.sheet_name} · fila ${citizen.source_data.row_number}` : 'Registro individual'}</p>

@@ -4,8 +4,10 @@
  */
 
 import { currentSessionId, sessionGeneration, expireSession, withAuthLock, SESSION_CHANGED, type SessionInfo } from '@/lib/session';
+import { trackApiRequest } from './activity';
 
 const API_BASE_URL = '/api/backend';
+type ClientRequestOptions = RequestInit & { background?: boolean };
 
 export interface MonitoredPostSummary {
   id: string;
@@ -128,8 +130,12 @@ export interface InstagramConnectionStatus {
 }
 
 export type ConversationStance = 'support' | 'criticism' | 'mixed' | 'neutral' | 'unclear';
+export type ConversationContentKind = 'text' | 'text_with_emoji' | 'emoji_only' | 'symbols_only';
+export type ConversationReviewReason = 'pending_analysis' | 'pending_without_video_context' | 'ambiguous_stance' | 'implicit_stance' | 'low_confidence' | 'model_review';
+export type ConversationAudience = 'public' | 'page';
+export type ConversationBreakdown = Record<'total' | 'support' | 'criticism' | 'mixed' | 'neutral' | 'pending' | 'uncertain' | 'emoji_only' | 'symbols_only', number>;
 export interface ConversationAnalysis {
-  stance: ConversationStance;
+  stance: ConversationStance | null;
   emotion: string;
   target: string;
   topic: string;
@@ -137,12 +143,15 @@ export interface ConversationAnalysis {
   explanation: string;
   confidence: number;
   needs_review: boolean;
-  status: 'analyzed' | 'pending';
+  status: 'analyzed' | 'pending' | 'not_applicable';
+  content_kind?: ConversationContentKind;
+  review_reason?: ConversationReviewReason | null;
 }
 export interface ConversationComment extends ConversationAnalysis {
   id: string; post_id: string; post_title: string; post_url: string | null;
   author: string; content: string; time: string | null; parent: string | null;
-  permalink_url: string | null; context_source: string;
+  audience?: ConversationAudience;
+  permalink_url: string | null; context_source: string; narrative_label?: string | null;
 }
 export interface PublicationContext {
   summary: string; transcript: string; caption: string; title: string;
@@ -153,7 +162,10 @@ export interface ConversationOverview {
   timeline: import('@/lib/periods').TemporalData;
   summary: { captured: number; analyzed: number; pending: number; pending_with_context: number; review: number;
     stances: Partial<Record<ConversationStance, number>>; anger_in_support: number;
-    reported: number; posts_missing_context: number; pending_eligible: number; uncertain: number };
+    reported: number; posts_missing_context: number; pending_eligible: number; uncertain: number;
+    neutral_recheck_eligible?: number;
+    audience_breakdown?: Record<'all' | ConversationAudience, ConversationBreakdown>;
+    content_kinds?: Partial<Record<ConversationContentKind, number>>; review_reasons?: Partial<Record<ConversationReviewReason, number>> };
   themes: { topic: string; narrative: string; label: string; count: number }[];
   posts: { id: string; title: string; month: string | null; captured: number; reported: number;
     context_ready: boolean; context_source: string; is_video: boolean }[];
@@ -168,7 +180,7 @@ export interface MetaSyncJob {
   id: string | null; scope: string | null;
   status: 'idle' | 'queued' | 'running' | 'cancelling' | 'cancelled' | 'success' | 'partial' | 'failed' | 'interrupted';
   progress: { stage?: string; detail?: string; network?: string; completed?: number; total?: number;
-    model?: string; classified?: number; uncertain?: number; failed?: number; filters?: { date_from?:string|null;date_to?:string|null;month?: string | null; post_id?: string | null; include_review?: boolean } };
+    model?: string; classified?: number; uncertain?: number; failed?: number; filters?: { date_from?:string|null;date_to?:string|null;month?: string | null; post_id?: string | null; include_review?: boolean; recheck_neutral?: boolean } };
   result: { status?: string; detail?: string; posts_updated?: number; new_comments_captured?: number; timestamp?: string; instagram_status?: string; instagram_detail?: string; errors?: string[] } | null;
   error: string | null; created_at?: string; updated_at?: string; already_running?: boolean;
 }
@@ -245,9 +257,11 @@ export async function apiRequest(endpoint: string, options: RequestInit = {}) {
   return response;
 }
 
-export async function fetcher(endpoint: string, options: RequestInit = {}) {
-  const response = await apiRequest(endpoint, options);
-  return response.status === 204 ? null : response.json();
+export async function fetcher(endpoint: string, { background, ...options }: ClientRequestOptions = {}) {
+  return trackApiRequest(async () => {
+    const response = await apiRequest(endpoint, options);
+    return response.status === 204 ? null : response.json();
+  }, background);
 }
 
 
@@ -256,7 +270,7 @@ async function waitForSync(job: MetaSyncJob, onProgress?: (job: MetaSyncJob) => 
   onProgress?.(current);
   while (current.id && (current.status === 'queued' || current.status === 'running')) {
     await new Promise(resolve => setTimeout(resolve, 1500));
-    current = await fetcher(`/meta/sync-jobs/${encodeURIComponent(current.id)}`, {  });
+    current = await fetcher(`/meta/sync-jobs/${encodeURIComponent(current.id)}`, { background: true });
     onProgress?.(current);
   }
   if (current.status === 'failed' || current.status === 'interrupted') throw new Error(current.error || 'La actualización se interrumpió.');
@@ -289,13 +303,13 @@ export const API = {
     detail: (sourceId: string, postId: string, params: URLSearchParams, signal?: AbortSignal): Promise<PublicationDetail> => fetcher(`/publications/${encodeURIComponent(sourceId)}/${encodeURIComponent(postId)}?${params}`, { signal }),
     sync: (sourceId: string): Promise<MetaSyncJob> => fetcher(`/publications/sources/${encodeURIComponent(sourceId)}/sync`, { method: 'POST' }),
     refresh: (sourceId: string, postId: string): Promise<MetaSyncJob> => fetcher(`/publications/${encodeURIComponent(sourceId)}/${encodeURIComponent(postId)}/refresh`, { method: 'POST' }),
-    exportComments: async (sourceId: string, postId: string): Promise<Blob> => {
+    exportComments: (sourceId: string, postId: string): Promise<Blob> => trackApiRequest(async () => {
       const response = await apiRequest(`/publications/${encodeURIComponent(sourceId)}/${encodeURIComponent(postId)}/comments.csv`);
       return response.blob();
-    },
+    }),
   },
   conversation: {
-    getMonths: (): Promise<{key:string;label:string}[]> => fetcher('/conversation/months'),
+    getMonths: (signal?: AbortSignal): Promise<{key:string;label:string}[]> => fetcher('/conversation/months', { signal }),
     getPostOptions: (month: string, signal?: AbortSignal, range?: import('@/lib/periods').DateRange): Promise<{id: string; title: string}[]> =>
       fetcher(`/conversation/posts?${new URLSearchParams({month,...Object.fromEntries(Object.entries(range||{}).filter(entry=>!!entry[1]))})}`, {signal}),
     compareMonths: (months:string[],postId:string,signal?:AbortSignal): Promise<{months:{month:string;comments:number;support:number;criticism:number;mixed:number;neutral:number;review:number}[]}> => fetcher(`/conversation/comparison?${new URLSearchParams({months:months.join(','),...(postId?{post_id:postId}:{})})}`,{signal}),
@@ -310,9 +324,9 @@ export const API = {
       fetcher(`/conversation/posts/${encodeURIComponent(postId)}/context`, { method: 'PUT', body: JSON.stringify(payload) }),
     analyze: (params: URLSearchParams): Promise<{ processed: number; detail: string }> =>
       fetcher(`/conversation/analyze?${params}`, { method: 'POST' }),
-    startAnalysis: (scope: {month: string; post_id?: string; include_review: boolean; date_from?:string;date_to?:string}): Promise<MetaSyncJob> =>
+    startAnalysis: (scope: {month: string; post_id?: string; include_review: boolean; recheck_neutral?: boolean; date_from?:string;date_to?:string}): Promise<MetaSyncJob> =>
       fetcher('/conversation/analysis-jobs', {method: 'POST', body: JSON.stringify(scope)}),
-    getAnalysisJob: (signal?: AbortSignal): Promise<MetaSyncJob> => fetcher('/conversation/analysis-jobs/latest', {signal}),
+    getAnalysisJob: (signal?: AbortSignal): Promise<MetaSyncJob> => fetcher('/conversation/analysis-jobs/latest', { signal, background: true }),
     resumeAnalysis: (id: string): Promise<MetaSyncJob> => fetcher(`/conversation/analysis-jobs/${encodeURIComponent(id)}/resume`, {method: 'POST'}),
     stopAnalysis: (id: string): Promise<MetaSyncJob> => fetcher(`/conversation/analysis-jobs/${encodeURIComponent(id)}/cancel`, {method: 'POST'}),
   },
@@ -350,6 +364,7 @@ export const API = {
       const timer = setTimeout(abort, 15000);
       return fetcher('/auth/me', {
         signal: controller.signal,
+        background: true,
       }).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', abort); });
     },
     forgotPassword: (email: string) =>
@@ -386,12 +401,12 @@ export const API = {
       }),
   },
   cases: {
-    getPage: async (params: URLSearchParams, options: RequestInit = {}): Promise<ConsolidatedCasesPage> => {
+    getPage: async (params: URLSearchParams, options: ClientRequestOptions = {}): Promise<ConsolidatedCasesPage> => {
       const query = new URLSearchParams(params);
       query.set('paginated', 'true');
       const page = await fetcher(`/cases?${query}`, options);
       if (!page || !Array.isArray(page.items) || !Number.isInteger(page.total) || typeof page.has_more !== 'boolean') {
-        throw new Error('El servidor no devolvió una página de casos válida. Reinicia el backend si acabas de actualizar Ordenemos a Neiva.');
+        throw new Error('El servidor no devolvió una página de casos válida. Reinicia el backend si acabas de actualizar Orden para Neiva.');
       }
       return page;
     },
@@ -432,17 +447,18 @@ export const API = {
     getSummary: () => fetcher('/analytics/summary'),
   },
   map: {
-    getReports: (params:URLSearchParams, signal?:AbortSignal) => fetcher(`/map/reports?${params}`,{signal}),
+    getReports: (params:URLSearchParams, signal?:AbortSignal): Promise<import('@/components/map/types').TerritorialReport> =>
+      fetcher(`/map/reports?${params}`,{signal}),
     getIncidents: (params?: Record<string, string>) => {
       const query = params ? '?' + new URLSearchParams(params).toString() : '';
       return fetcher(`/map/incidents${query}`);
     },
   },
   meta: {
-    getMonths: () => fetcher('/meta/months'),
-    getInstagramStatus: (): Promise<InstagramConnectionStatus> => fetcher('/meta/instagram/status'),
+    getMonths: (background = false) => fetcher('/meta/months', { background }),
+    getInstagramStatus: (background = false): Promise<InstagramConnectionStatus> => fetcher('/meta/instagram/status', { background }),
     getPost: (postId: string, options: RequestInit = {}) => fetcher(`/meta/posts/${encodeURIComponent(postId)}`, options),
-    getTriageComments: () => fetcher('/meta/triage-comments', {  }),
+    getTriageComments: (background = false) => fetcher('/meta/triage-comments', { background }),
     getPosts: (limit: number = 250, month?: string, search?: string) => {
       const params = new URLSearchParams();
       params.append('limit', limit.toString());
@@ -450,13 +466,13 @@ export const API = {
       if (search && search.trim()) params.append('search', search.trim());
       return fetcher(`/meta/posts?${params.toString()}`);
     },
-    getPostsPage: async (limit = 24, offset = 0, month = 'all', search = '', network = 'all', options: RequestInit = {}, casesOnly = false): Promise<MetaPostsPage> => {
+    getPostsPage: async (limit = 24, offset = 0, month = 'all', search = '', network = 'all', options: ClientRequestOptions = {}, casesOnly = false): Promise<MetaPostsPage> => {
       const params = new URLSearchParams({
         limit: String(limit), offset: String(offset), month, search, network, paginated: 'true', include_details: 'false', cases_only: String(casesOnly),
       });
       const page = await fetcher(`/meta/posts?${params.toString()}`, options);
       if (Array.isArray(page)) {
-        throw new Error('El servidor de Ordenemos a Neiva está ejecutando una versión anterior. Reinicia el backend para cargar las publicaciones.');
+        throw new Error('El servidor de Orden para Neiva está ejecutando una versión anterior. Reinicia el backend para cargar las publicaciones.');
       }
       if (!page || !Array.isArray(page.items) || !Number.isInteger(page.total) || page.total < 0 || typeof page.has_more !== 'boolean') {
         throw new Error('La API de publicaciones devolvió un formato inválido. Intenta nuevamente.');
@@ -469,7 +485,7 @@ export const API = {
       });
       return waitForSync(job, onProgress);
     },
-    getSyncJob: (id: string, signal?: AbortSignal): Promise<MetaSyncJob> => fetcher(`/meta/sync-jobs/${encodeURIComponent(id)}`, { signal }),
+    getSyncJob: (id: string, signal?: AbortSignal): Promise<MetaSyncJob> => fetcher(`/meta/sync-jobs/${encodeURIComponent(id)}`, { signal, background: true }),
     getSyncStatus: (scope = 'connected', signal?: AbortSignal): Promise<MetaSyncJob> => fetcher(`/meta/sync-status?${new URLSearchParams({ scope })}`, { signal }),
   },
   system: {

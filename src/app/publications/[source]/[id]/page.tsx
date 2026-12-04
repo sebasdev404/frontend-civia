@@ -8,6 +8,7 @@ import { ArrowLeft, Download, ExternalLink, RefreshCw, Search } from 'lucide-rea
 import { API, type PublicationDetail } from '@/lib/api/client';
 import { CommentAuthor } from '@/components/ui/CommentAuthor';
 import { Pagination } from '@/components/ui/Pagination';
+import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import { SyncStatus } from '@/components/publications/SyncStatus';
 import { useSyncJob } from '@/components/publications/useSyncJob';
 import styles from '../../publications.module.scss';
@@ -71,7 +72,7 @@ export default function PublicationDetailPage() {
     <header className={styles.pageHeader}><div><h1>Detalle de publicación</h1><p>Comentarios, reacciones y señales observables de la captura disponible.</p></div><button type="button" className="btn-primary" disabled={starting || sync.active || !data} onClick={refresh}><RefreshCw size={16} />{sync.active ? 'Actualizando en segundo plano…' : 'Actualizar esta publicación'}</button></header>
     <SyncStatus job={sync.job} />
     {(error || sync.error) && <p className={styles.error} role="alert">{error || sync.error}</p>}
-    {!data ? <p className={styles.empty} role="status">{error ? 'La publicación no está disponible.' : 'Cargando captura guardada…'}</p> : <div className={styles.detailGrid}>
+    {!data ? (loading && <LoadingNotice label="Cargando captura guardada…" />) : <div className={styles.detailGrid}>
       <aside className={styles.panel}><h2>{data.title}</h2><p className={styles.hint}>{data.source} · {data.published_at || 'Fecha no disponible'}</p>
         {data.cover_image && <img className={styles.postImage} src={data.cover_image} alt="Imagen de la publicación original" referrerPolicy="no-referrer" onError={event => { event.currentTarget.style.display = 'none'; }} />}
         <p className={styles.postText}>{data.message}</p>
@@ -88,7 +89,7 @@ export default function PublicationDetailPage() {
           <div className={styles.filters} style={{ gridTemplateColumns: '1fr' }}><label>Buscar comentario o nombre visible<div className={styles.search}><Search size={16} /><input value={search} maxLength={200} onChange={event => setSearch(event.target.value)} placeholder="Buscar dentro de los comentarios capturados…" /></div></label></div>
           <div className={styles.toolbar}><label><input type="checkbox" checked={signalsOnly} onChange={event => { setSignalsOnly(event.target.checked); setOffset(0); }} />Solo comentarios con señales para revisar</label><button type="button" className="btn-secondary" disabled={exporting || !data.captured_comments} onClick={exportComments}><Download size={15} />{exporting ? 'Exportando…' : 'Exportar captura CSV'}</button></div>
           <Pagination label="Páginas de comentarios de la publicación" page={Math.floor(offset / 5) + 1} pageSize={5} total={data.comments_total} disabled={loading} onPageChange={page => setOffset((page - 1) * 5)} />
-          {loading ? <p className={styles.empty} role="status">Actualizando vista…</p> : data.comments.length ? data.comments.map(comment => <article className={styles.comment} key={comment.id}>
+          {loading ? <LoadingNotice label="Cargando comentarios de la publicación…" /> : data.comments.length ? data.comments.map(comment => <article className={styles.comment} key={comment.id}>
             <div className={styles.commentHead}><CommentAuthor name={comment.author} pictureUrl={comment.author_picture_url} protectedProfile={comment.author_is_protected} source={data.source} /><small>{comment.time}</small></div>
             {comment.parent_content && <blockquote>En respuesta a: {comment.parent_content}</blockquote>}
             <p>{comment.content}</p><div className={styles.commentMeta}><span>Me gusta del comentario: {metric(comment.likes_count)}</span>{comment.permalink_url && <a href={comment.permalink_url} target="_blank" rel="noopener noreferrer">Ver comentario original <ExternalLink size={12} /></a>}</div>
@@ -98,7 +99,7 @@ export default function PublicationDetailPage() {
         </> : <>
           <div className={styles.sourceNotice}><div><strong>Disponibilidad de nombres</strong><p>{data.reaction_people_detail}</p><p>No es una lista garantizada de todas las personas que dieron “Me gusta”. Los nombres visibles tampoco verifican identidad ni permiten determinar si alguien es un bot.</p></div></div>
           <Pagination label="Páginas de identidades de reacciones" itemLabel="identidades entregadas" page={Math.floor(reactionsOffset / 5) + 1} pageSize={5} total={data.reaction_people_total} disabled={loading} onPageChange={page => setReactionsOffset((page - 1) * 5)} />
-          {data.reaction_people.length ? <table className={styles.people}><thead><tr><th>Nombre visible en Meta</th><th>Reacción</th><th>Identidad</th></tr></thead><tbody>{data.reaction_people.map(person => <tr key={person.id}><td>{person.name || 'Nombre no entregado'}</td><td>{reactionLabels[person.type || ''] || person.type || 'No disponible'}</td><td>Sin verificar</td></tr>)}</tbody></table> : <p className={styles.empty}>No hay identidades disponibles en esta captura. Eso no significa que la publicación no tenga reacciones.</p>}
+          {loading ? <LoadingNotice label="Cargando reacciones de la publicación…" /> : data.reaction_people.length ? <table className={styles.people}><thead><tr><th>Nombre visible en Meta</th><th>Reacción</th><th>Identidad</th></tr></thead><tbody>{data.reaction_people.map(person => <tr key={person.id}><td>{person.name || 'Nombre no entregado'}</td><td>{reactionLabels[person.type || ''] || person.type || 'No disponible'}</td><td>Sin verificar</td></tr>)}</tbody></table> : <p className={styles.empty}>No hay identidades disponibles en esta captura. Eso no significa que la publicación no tenga reacciones.</p>}
         </>}
       </section>
     </div>}

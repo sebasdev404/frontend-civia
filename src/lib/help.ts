@@ -1,6 +1,6 @@
 export const helpArticles = [
   {
-    id: 'start', title: '¿Cómo empiezo a usar Ordenemos a Neiva?', keywords: 'inicio navegar menu plataforma guia', href: '/dashboard', linkLabel: 'Ir al inicio',
+    id: 'start', title: '¿Cómo empiezo a usar Orden para Neiva?', keywords: 'inicio navegar menu plataforma guia', href: '/dashboard', linkLabel: 'Ir al inicio',
     steps: [
       'En Inicio tienes el resumen general y accesos para revisar publicaciones, analizar la opinión sobre Johan y atender casos.',
       'El menú de la izquierda agrupa las secciones. En pantallas pequeñas, ábrelo con el botón Menú.',
@@ -11,9 +11,9 @@ export const helpArticles = [
     id: 'conversation', title: '¿Cómo reviso los apoyos y las críticas a Johan?', keywords: 'facebook comentarios sentimiento rabia enojo apoyo critica conversacion', href: '/opinion', linkLabel: 'Abrir Opinión sobre Johan',
     steps: [
       'Elige un período y, si lo necesitas, una publicación. Sin seleccionar una publicación verás el conjunto de Facebook.',
-      'Pulsa una tarjeta de apoyo, crítica o revisión para ver los comentarios de ese grupo. Los temas de la izquierda también sirven como filtros.',
+      'Pulsa Ver comentarios en una tarjeta o selecciona un tema para abrir su lista de comentarios en una página propia.',
       'Lee por separado la postura, la emoción y a quién se dirige el comentario. El enojo contra un problema puede respaldar la denuncia de Johan.',
-      'Usa Quitar filtros y ver todo para regresar a la vista general.',
+      'Usa Volver a Opinión sobre Johan para regresar al panel con el período y la publicación que elegiste.',
       'Los comentarios se muestran de 5 en 5. Cambia de página con los números, Anterior o Siguiente; también puedes elegir 10 o 20 por página.',
     ],
   },
@@ -23,7 +23,7 @@ export const helpArticles = [
       'Selecciona la publicación en el filtro Publicación de Opinión sobre Johan.',
       'Escribe de qué habla Johan, qué denuncia y cuál es su postura, o aporta una transcripción del video.',
       'Pulsa Guardar resumen y contexto y después Analizar comentarios pendientes. Se procesan hasta 20 comentarios por vez.',
-      'Ordenemos a Neiva aún no escucha automáticamente el video. Sin contexto suficiente, el comentario permanece pendiente; si cambia el contexto, su análisis debe actualizarse.',
+      'Orden para Neiva aún no escucha automáticamente el video. Sin contexto suficiente, el comentario permanece pendiente; si cambia el contexto, su análisis debe actualizarse.',
     ],
   },
   {
