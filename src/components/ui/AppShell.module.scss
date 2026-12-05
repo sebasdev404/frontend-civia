@@ -115,3 +115,13 @@
 @keyframes spin {
   to { transform: rotate(360deg); }
 }
+.demoBanner {
+  margin: 0 var(--page-gutter) 0;
+  padding: 9px 13px;
+  border: 1px solid var(--amber-600);
+  border-radius: 8px;
+  background: var(--amber-50);
+  color: var(--amber-600);
+  font-size: 0.82rem;
+  font-weight: 600;
+}

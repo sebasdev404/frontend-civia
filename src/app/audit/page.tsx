@@ -7,7 +7,7 @@ import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import styles from '../settings/administration.module.scss';
 interface Event {id:string;actor_name:string;action:string;target_id:string|null;details:Record<string,unknown>;created_at:string}
 interface Hook {id:string;status:string;attempts:number;error:string|null;received_at:string}
-const labels:Record<string,string>={user_created:'Cuenta creada',user_updated:'Cuenta actualizada',user_deleted:'Acceso eliminado',budget_recorded:'Presupuesto declarado',citizens_imported:'Contactos importados',citizens_deleted:'Contactos eliminados',webhook_retried:'Recepci?n reintentada',admin_bootstrapped:'Administraci?n inicial creada'};
+const labels:Record<string,string>={user_created:'Cuenta creada',user_updated:'Cuenta actualizada',user_deleted:'Acceso eliminado',budget_recorded:'Presupuesto declarado',opinion_model_updated:'Modelo de Opinión Johan actualizado',citizens_imported:'Contactos importados',citizens_deleted:'Contactos eliminados',webhook_retried:'Recepci?n reintentada',admin_bootstrapped:'Administraci?n inicial creada'};
 const statuses:Record<string,string>={queued:'Pendiente',processed:'Procesado',failed:'Requiere revisi?n',waiting_source:'Espera publicaci?n de origen',retry:'Pendiente de reintento'};
 export default function AuditPage(){
  const {user}=useAuth();const [items,setItems]=useState<Event[]>([]),[hooks,setHooks]=useState<Hook[]>([]),[total,setTotal]=useState(0),[offset,setOffset]=useState(0),[busy,setBusy]=useState(true),[error,setError]=useState('');

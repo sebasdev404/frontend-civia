@@ -61,7 +61,7 @@ export default function CitizenImportModal({ onClose, onImported }: { onClose: (
           <button type="button" className={styles['modal-close-btn']} aria-label="Cerrar" disabled={busy} onClick={onClose}><X size={20} /></button>
         </div>
         <div className={`${styles['modal-body']} ${styles['import-body']}`}>
-          <p>Sube un Excel (.xlsx) o CSV de hasta 10 MB y 10.000 contactos. Cada contacto debe tener nombre y teléfono. Usa la hoja Contactos.</p>
+          <p>La vista previa y la importación usan contactos ficticios. Selecciona un archivo de ejemplo para recorrer el flujo.</p>
           <ContactOriginFields origin={origin} observation={observation} disabled={busy || !!completed} onChange={(value, text) => { setOrigin(value); setObservation(text); setResult(null); setError(''); }} />
           <p className={styles['field-hint']}>El origen y la observación se aplican a toda esta carga. Si hay varias procedencias, realiza una carga para cada una.</p>
           <div className={styles['import-template']}>

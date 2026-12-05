@@ -144,6 +144,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }} />
         <main id="main-content" tabIndex={-1} className={styles['app-main']}>
           <WorkspaceNavigation />
+          <p className={styles.demoBanner}>Demostración · Datos ficticios. Los cambios se guardan en este navegador.</p>
           {children}
         </main>
       </div>

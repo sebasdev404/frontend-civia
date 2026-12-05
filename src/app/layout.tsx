@@ -9,8 +9,9 @@ import { APP_NAME, APP_DESCRIPTION } from "@/lib/brand";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: APP_NAME,
+  title: `${APP_NAME} · Demostración`,
   description: APP_DESCRIPTION,
+  robots: { index: false, follow: false },
 };
 
 export default function RootLayout({

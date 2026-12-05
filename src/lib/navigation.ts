@@ -15,8 +15,8 @@ export const navigationItems = [
     purpose: 'Consulta las métricas de los casos y prepara un informe. La postura frente a Johan está en Opinión sobre Johan.' },
   { href: '/citizens', label: 'Ciudadanos y contactos', description: 'Directorio e historial de atención', group: 'EXPLORAR', icon: Users,
     purpose: 'Busca un contacto, consulta su información e historial o importa tu base de datos.' },
-  { href: '/settings', label: 'Configuración', description: 'Usuarios, conexiones y sistema', group: 'ADMINISTRAR', icon: Settings,
-    purpose: 'Administra usuarios y revisa las conexiones y el estado de los servicios de Orden para Neiva.' },
+  { href: '/settings', label: 'Configuración', description: 'Cuentas, sistema y análisis de IA', group: 'ADMINISTRAR', icon: Settings,
+    purpose: 'Administra las cuentas, consulta el estado de los servicios y elige el modelo de análisis de opiniones.' },
 ] as const;
 
 export function getNavigationItem(pathname: string) {
