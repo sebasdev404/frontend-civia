@@ -129,6 +129,28 @@ export interface InstagramConnectionStatus {
   comments_available: boolean;
 }
 
+export interface ServiceDiagnostic {
+  state: 'operational' | 'unavailable' | 'configured' | 'not_configured';
+  status: string;
+  detail: string;
+  latency_ms?: number | null;
+  uptime_seconds?: number;
+  version?: string;
+  users_count?: number | null;
+  cases_count?: number | null;
+  model?: string | null;
+}
+
+export type SystemDiagnostics = Record<'backend' | 'postgres' | 'meta' | 'ai' | 'smtp', ServiceDiagnostic> & {
+  timestamp: string;
+};
+
+export interface OpinionModelSettings {
+  model: string;
+  provider_configured: boolean;
+  options: { id: string; label: string; description: string }[];
+}
+
 export type ConversationStance = 'support' | 'criticism' | 'mixed' | 'neutral' | 'unclear';
 export type ConversationContentKind = 'text' | 'text_with_emoji' | 'emoji_only' | 'symbols_only';
 export type ConversationReviewReason = 'pending_analysis' | 'pending_without_video_context' | 'ambiguous_stance' | 'implicit_stance' | 'low_confidence' | 'model_review';
@@ -489,7 +511,10 @@ export const API = {
     getSyncStatus: (scope = 'connected', signal?: AbortSignal): Promise<MetaSyncJob> => fetcher(`/meta/sync-status?${new URLSearchParams({ scope })}`, { signal }),
   },
   system: {
-    getDiagnostics: () => fetcher('/system/diagnostics'),
+    getDiagnostics: (): Promise<SystemDiagnostics> => fetcher('/system/diagnostics'),
+    getOpinionModel: (): Promise<OpinionModelSettings> => fetcher('/system/opinion-model'),
+    setOpinionModel: (model: string): Promise<OpinionModelSettings> =>
+      fetcher('/system/opinion-model', { method: 'PUT', body: JSON.stringify({ model }) }),
   },
   ai: {
     generateReply: (payload: { comment_text: string; user_type: string; author_metadata?: Record<string, unknown> }): Promise<{ response_text: string; topic: string }> => fetcher('/ai/generate-smart-reply', { method: 'POST', body: JSON.stringify(payload) }),
