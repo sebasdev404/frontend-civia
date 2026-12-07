@@ -35,7 +35,7 @@ export default function DemoLogin() {
         <header className={styles['brand-header']}>
           <Image src={logo} className={styles['brand-logo']} alt="" width={80} priority />
           <h1 id="demo-title" className={styles['brand-title']}>Orden para Neiva</h1>
-          <p className={styles['brand-motto']}>Demostración con datos ficticios</p>
+          <p className={styles['brand-motto']}>Demostración con datos históricos de la plataforma</p>
         </header>
         <div className={styles['login-form']}>
           {error && <p role="alert" className={styles['error-banner']}>{error}</p>}

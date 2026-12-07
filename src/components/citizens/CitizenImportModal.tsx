@@ -61,7 +61,7 @@ export default function CitizenImportModal({ onClose, onImported }: { onClose: (
           <button type="button" className={styles['modal-close-btn']} aria-label="Cerrar" disabled={busy} onClick={onClose}><X size={20} /></button>
         </div>
         <div className={`${styles['modal-body']} ${styles['import-body']}`}>
-          <p>La vista previa y la importación usan contactos ficticios. Selecciona un archivo de ejemplo para recorrer el flujo.</p>
+          <p>La importación de archivos está disponible en la plataforma con acceso autenticado.</p>
           <ContactOriginFields origin={origin} observation={observation} disabled={busy || !!completed} onChange={(value, text) => { setOrigin(value); setObservation(text); setResult(null); setError(''); }} />
           <p className={styles['field-hint']}>El origen y la observación se aplican a toda esta carga. Si hay varias procedencias, realiza una carga para cada una.</p>
           <div className={styles['import-template']}>

@@ -83,7 +83,7 @@ export default function PublicationDetailPage() {
         {sourceId === 'johan' && data.source === 'Facebook' && <Link className={styles.back} href={`/opinion?post=${encodeURIComponent(postId)}`}>Analizar opinión sobre Johan</Link>}
       </aside>
       <section className={styles.panel}>
-        <div className={styles.tabs} role="group" aria-label="Información de la publicación"><button type="button" aria-pressed={tab === 'comments'} onClick={() => setTab('comments')}>Comentarios ({data.captured_comments})</button><button type="button" aria-pressed={tab === 'reactions'} onClick={() => setTab('reactions')}>Identidades disponibles de reacciones ({data.reaction_people_total})</button></div>
+        <div className={styles.tabs} role="group" aria-label="Información de la publicación"><button type="button" aria-pressed={tab === 'comments'} onClick={() => setTab('comments')}>Comentarios ({data.captured_comments})</button><button type="button" aria-pressed={tab === 'reactions'} onClick={() => setTab('reactions')}>{data.reaction_people_status === 'reserved' ? 'Reacciones con perfil registrado' : 'Identidades disponibles de reacciones'} ({data.reaction_people_total})</button></div>
         <p className={styles.hint}>{data.identity_note}</p>
         {tab === 'comments' ? <>
           <div className={styles.filters} style={{ gridTemplateColumns: '1fr' }}><label>Buscar comentario o nombre visible<div className={styles.search}><Search size={16} /><input value={search} maxLength={200} onChange={event => setSearch(event.target.value)} placeholder="Buscar dentro de los comentarios capturados…" /></div></label></div>
@@ -96,7 +96,9 @@ export default function PublicationDetailPage() {
             <div className={`${styles.signal} ${comment.automation.status === 'review' ? styles.review : ''}`}><strong>{comment.automation.label}</strong>{comment.automation.signals.length > 0 && <ul>{comment.automation.signals.map(signal => <li key={signal}>{signal}</li>)}</ul>}<div>{comment.automation.explanation}</div></div>
           </article>) : <p className={styles.empty}>No hay comentarios para esta selección. Un perfil protegido o un comentario crítico no se consideran evidencia de bot.</p>}
           <Pagination label="Páginas inferiores de comentarios de la publicación" page={Math.floor(offset / 5) + 1} pageSize={5} total={data.comments_total} disabled={loading} onPageChange={page => setOffset((page - 1) * 5)} />
-        </> : <>
+        </> : data.reaction_people_status === 'reserved' ? (
+          <p className={styles.hint}>{data.reaction_people_detail}</p>
+        ) : <>
           <div className={styles.sourceNotice}><div><strong>Disponibilidad de nombres</strong><p>{data.reaction_people_detail}</p><p>No es una lista garantizada de todas las personas que dieron “Me gusta”. Los nombres visibles tampoco verifican identidad ni permiten determinar si alguien es un bot.</p></div></div>
           <Pagination label="Páginas de identidades de reacciones" itemLabel="identidades entregadas" page={Math.floor(reactionsOffset / 5) + 1} pageSize={5} total={data.reaction_people_total} disabled={loading} onPageChange={page => setReactionsOffset((page - 1) * 5)} />
           {loading ? <LoadingNotice label="Cargando reacciones de la publicación…" /> : data.reaction_people.length ? <table className={styles.people}><thead><tr><th>Nombre visible en Meta</th><th>Reacción</th><th>Identidad</th></tr></thead><tbody>{data.reaction_people.map(person => <tr key={person.id}><td>{person.name || 'Nombre no entregado'}</td><td>{reactionLabels[person.type || ''] || person.type || 'No disponible'}</td><td>Sin verificar</td></tr>)}</tbody></table> : <p className={styles.empty}>No hay identidades disponibles en esta captura. Eso no significa que la publicación no tenga reacciones.</p>}

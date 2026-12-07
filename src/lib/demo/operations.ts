@@ -1,12 +1,12 @@
 import type { CaseConsolidation, CaseCorrection } from '@/lib/api/client';
-import { allComments, cases, DEMO_NAME, postById, type DemoCase } from './data';
+import { data, DEMO_NAME, type DemoCase } from './data';
 import { addAudit, detailForCase, type DemoState } from './store';
 import { counts, limit, matches, offset, selected } from './reports';
 
 export function json(value: unknown, status = 200) {
   return Response.json(value, { status });
 }
-export const missing = () => json({ detail: 'El registro no existe en los datos de muestra.' }, 404);
+export const missing = () => json({ detail: 'El registro no existe en el corte de la demo.' }, 404);
 
 export function page<T>(rows: T[], p: URLSearchParams, pageSize = 24, offsetKey = 'offset') {
   const start = offset(p, offsetKey), size = limit(p, pageSize);
@@ -57,23 +57,23 @@ export function caseAction(state: DemoState, item: DemoCase, action: string, bod
 
 export function triage(state: DemoState) {
   const assigned = new Set([...state.cases.flatMap(item => item.comment_id ? [item.comment_id] : []), ...Object.values(state.links).flat()]);
-  return allComments.filter(row => !assigned.has(row.id) && row.audience !== 'page' && row.content_kind !== 'emoji_only' && row.content_kind !== 'symbols_only')
+  return data.allComments.filter(row => !assigned.has(row.id) && row.audience !== 'page' && row.content_kind !== 'emoji_only' && row.content_kind !== 'symbols_only')
     .slice(0, 50).map(row => ({ id: row.id, post_id: row.post_id, comment_id: row.id,
-      author: row.author, source: postById.get(row.post_id)?.post.source ?? 'Facebook', postTitle: row.post_title, content: row.content,
+      author: row.author, source: data.postById.get(row.post_id)?.post.source ?? 'Facebook', postTitle: row.post_title, content: row.content,
       post_url: null, comment_url: null, author_is_protected: false, detectedIntent: 'Por revisar', detectedLocation: 'No determinada',
       referenceStreet: 'Sin ubicación confirmada', detectedCategory: row.topic, detectedTopic: row.topic, detectedProblem: row.content,
       aiConfidence: null, requiresFollowup: false, possibleCaseMatch: null, metaDirectContactAllowed: false, dateTime: row.time }));
 }
 
 export function consolidateTriage(state: DemoState, body: { comments?: { post_id: string; comment_id: string }[]; target_case_id?: string; title?: string }) {
-  const rows = (body.comments ?? []).flatMap(ref => allComments.filter(row => row.id === ref.comment_id && row.post_id === ref.post_id));
-  if (!rows.length) return json({ detail: 'Selecciona al menos un comentario de muestra.' }, 422);
+  const rows = (body.comments ?? []).flatMap(ref => (data.postById.get(ref.post_id)?.comments ?? []).filter(row => row.id === ref.comment_id));
+  if (!rows.length) return json({ detail: 'Selecciona al menos un comentario del corte.' }, 422);
   let target = state.cases.find(row => row.id === body.target_case_id);
   if (!target && body.target_case_id) return missing();
   const created = !target;
   if (!target) {
     const first = rows[0];
-    target = { ...structuredClone(cases[0]), id: `DEMO-${crypto.randomUUID().slice(0, 8)}`, title: body.title || first.post_title,
+    target = { ...structuredClone(data.cases[0]), id: `DEMO-${crypto.randomUUID().slice(0, 8)}`, title: body.title || first.post_title,
       content: first.content, author: first.author, category: first.topic, status: 'Pendiente', priority: 'Media', location: 'Por confirmar',
       post_id: first.post_id, post_title: first.post_title, post_message: null, comment_id: first.id, comments_count: 0,
       workflow_events: [], date_time: first.time ?? new Date().toISOString() };
@@ -163,7 +163,7 @@ export function listCitizens(state: DemoState, p: URLSearchParams) {
     && matches(p.get('search'), row.name, row.handle, row.neighborhood, row.phone));
   const types = counts(state.citizens, row => row.user_type);
   return { ...page(rows, p), metrics: { total_registered: state.citizens.length, total_unclassified: types['Sin clasificar'] ?? 0,
-    total_with_phone: state.citizens.filter(row => row.phone).length, total_bots_detected: types.Bot ?? 0, total_positives: types.Positivo ?? 0,
+    total_with_phone: state.citizens.filter(row => row.phone || row.has_phone).length, total_bots_detected: types.Bot ?? 0, total_positives: types.Positivo ?? 0,
     total_negatives: types.Negativo ?? 0, bot_percentage: state.citizens.length ? (types.Bot ?? 0) / state.citizens.length * 100 : 0 } };
 }
 
@@ -180,7 +180,7 @@ export function createCitizen(state: DemoState, body: Record<string, string>) {
 
 export function citizenHistory(state: DemoState, citizen: DemoState['citizens'][number]) {
   const items = state.cases.filter(item => item.author === citizen.name && !item.duplicate_of);
-  return { citizen, total_comments: items.length, relationship_status: items.length ? 'linked' : 'not_linked', relationship_note: 'Relación simulada entre el contacto y sus reportes.',
+  return { citizen, total_comments: items.length, relationship_status: items.length ? 'linked' : 'not_linked', relationship_note: 'Expedientes asociados al mismo alias en el corte.',
     comments: items.map(item => ({ case_id: item.id, author: item.author, comment_text: item.content, title: item.title, sentiment: item.sentiment,
       category: item.category, location: item.location, date_time: item.date_time, status: item.status, public_response: item.public_response,
       workflow_revision: item.workflow_revision, ai_suggestion: null, post: { cover_image: null, source: item.source, published_at: item.date_time,
