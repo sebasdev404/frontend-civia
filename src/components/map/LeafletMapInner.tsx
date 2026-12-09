@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup, useMap, ZoomControl } from 'react-leaflet';
+import { MapContainer, TileLayer, CircleMarker, useMap, ZoomControl } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 
 import { mapPriorities, type MapIncident } from './types';
@@ -41,7 +41,7 @@ function MapController({
     map.whenReady(() => {
       try {
         map.invalidateSize();
-      } catch (e) {
+      } catch {
         // Safe fallback
       }
     });
@@ -67,7 +67,7 @@ function MapController({
         } catch {
           try {
             map.setView(center, zoom);
-          } catch (e) {
+          } catch {
             // Safe fallback
           }
         }
@@ -87,7 +87,7 @@ function MapController({
         } catch {
           try {
             map.setView([selectedIncident.lat, selectedIncident.lng], 15);
-          } catch (e) {
+          } catch {
             // Safe fallback
           }
         }
@@ -127,7 +127,7 @@ export default function LeafletMapInner({
 
       {incidents.map((inc) => {
         const isSelected = selectedIncident?.id === inc.id;
-        const { color, label } = mapPriorities[inc.priority];
+        const { color } = mapPriorities[inc.priority];
         const high = inc.priority === 'Alta' || inc.priority === 'Crítica';
         const baseRadius = high ? 14 : inc.priority === 'Media' ? 10 : 8;
         const radius = isSelected ? baseRadius + 6 : baseRadius;
@@ -162,60 +162,7 @@ export default function LeafletMapInner({
               eventHandlers={{
                 click: () => onSelectIncident(inc),
               }}
-            >
-              <Popup>
-                <div style={{ padding: '6px', maxWidth: '250px', color: '#0f172a' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 800, color: color, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
-                      ● {label}
-                    </span>
-                    <span style={{ fontSize: '10px', color: '#64748b', fontFamily: 'monospace' }}>{inc.id}</span>
-                  </div>
-                  <h4 style={{ fontSize: '13px', fontWeight: 700, margin: '0 0 6px 0', lineHeight: 1.35, color: '#0f172a' }}>
-                    {inc.title}
-                  </h4>
-                  <p style={{ fontSize: '11px', color: '#475569', margin: '0 0 6px 0', lineHeight: 1.45 }}>
-                    📍 {inc.neighborhood} • <strong>{inc.category}</strong>
-                  </p>
-                  {inc.description && inc.description.includes('[Argumento Geográfico]:') && (
-                    <div style={{
-                      fontSize: '10px',
-                      background: '#eff6ff',
-                      border: '1px solid #bfdbfe',
-                      color: '#1d4ed8',
-                      borderRadius: '4px',
-                      padding: '4px 6px',
-                      margin: '0 0 8px 0',
-                      lineHeight: 1.3
-                    }}>
-                      <strong style={{ color: '#1e40af' }}>📍 Evidencia:</strong> {inc.description.split('[Argumento Geográfico]:')[1]?.trim()}
-                    </div>
-                  )}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: '6px', borderTop: '1px solid #e2e8f0' }}>
-                    <span style={{ fontSize: '11px', fontWeight: 700, color: '#1e293b' }}>
-                      {inc.reportsCount} menciones
-                    </span>
-                    <a
-                      href={inc.case_id ? '/cases/'+inc.case_id : inc.source_url || '#'}
-                      style={{
-                        padding: '5px 12px',
-                        background: '#2563eb',
-                        color: '#fff',
-                        border: 'none',
-                        borderRadius: '6px',
-                        fontSize: '11px',
-                        fontWeight: 700,
-                        textDecoration: 'none',
-                        cursor: 'pointer',
-                        display: 'inline-block',
-                      }}
-                    >
-                      {inc.case_id ? 'Ver expediente ↗' : 'Ver origen ↗'}
-                    </a>
-                  </div>
-                </div>
-              </Popup>
-            </CircleMarker>
+            />
           </React.Fragment>
         );
       })}

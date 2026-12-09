@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect } from 'react';
+import { useState, useMemo, useEffect, useRef } from 'react';
 import { LoadingNotice } from '@/components/ui/LoadingNotice';
 import Link from 'next/link';
 import styles from './map.module.scss';
@@ -65,6 +65,8 @@ export default function MapPage() {
   const [filters, setFilters] = useState(EMPTY_MAP_FILTERS);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const incidentHeaderRef = useRef<HTMLDivElement>(null);
   const { date_from, date_to } = range;
   const scope = JSON.stringify([date_from, date_to, mapSearch, revision]);
   const changingSearch = search.trim() !== mapSearch;
@@ -101,8 +103,20 @@ export default function MapPage() {
   const { visible: filteredIncidents, facets } = useMemo(() => mapFilterResults(incidents, filters), [incidents, filters]);
   const filteredTimeline = useMemo(() => mapTimeline(filteredIncidents), [filteredIncidents]);
   const selectedIncident = filteredIncidents.find(point => point.id === selectedId) ?? null;
+  const visibleIncidentId = selectedIncident?.id;
+  const incidentHref = selectedIncident?.case_id ? `/cases/${selectedIncident.case_id}` : selectedIncident?.source_url;
+  const [commentBody, geoArgument] = (selectedIncident?.description ?? '').split('[Argumento Geográfico]:');
   const topBarrios = [...facets.neighborhood].filter(([, count]) => count > 0).sort((a,b) => b[1]-a[1] || a[0].localeCompare(b[0], 'es-CO')).slice(0, 5);
   const allPriorities = [...facets.priority.values()].reduce((total, count) => total + count, 0);
+
+  useEffect(() => {
+    if (visibleIncidentId) incidentHeaderRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [visibleIncidentId]);
+
+  function closeIncident() {
+    setSelectedId(null);
+    mapRef.current?.scrollIntoView({ block: 'nearest' });
+  }
 
   function changeFilter(field: MapFilterField, value: string) {
     setFilters(current => ({ ...current, ...(field === 'zone' ? { neighborhood: 'all' } : {}), [field]: value }));
@@ -231,101 +245,89 @@ export default function MapPage() {
         </aside>
 
         {/* ─── Contenedor del Mapa ─── */}
-        <div className={styles['map-content']}>
-          {/* Barra superior de métricas en vivo */}
-          <div className={styles['map-stats-bar']} role="status">
-            <div className={styles['stats-badges']}>
-              {reportData ? <>
-                <span><strong>{metric(filteredIncidents.length)} de {metric(incidents.length)}</strong> menciones localizadas</span>
-                {filteredIncidents.length > 0 ? <span>{metric(filteredIncidents.filter(point => !point.case_id).length)} sin expediente vinculado</span>
-                  : <span>Sin menciones para estos filtros</span>}
-              </> : <span>{mapError ? 'Datos del mapa no disponibles' : 'Consultando menciones…'}</span>}
+        <div className={styles['map-display']}>
+          <div ref={mapRef} className={styles['map-content']}>
+            {/* Barra superior de métricas en vivo */}
+            <div className={styles['map-stats-bar']} role="status">
+              <div className={styles['stats-badges']}>
+                {reportData ? <>
+                  <span><strong>{metric(filteredIncidents.length)} de {metric(incidents.length)}</strong> menciones localizadas</span>
+                  {filteredIncidents.length > 0 ? <span>{metric(filteredIncidents.filter(point => !point.case_id).length)} sin expediente vinculado</span>
+                    : <span>Sin menciones para estos filtros</span>}
+                </> : <span>{mapError ? 'Datos del mapa no disponibles' : 'Consultando menciones…'}</span>}
+              </div>
             </div>
+
+            <ThermometerMap
+              incidents={filteredIncidents}
+              selectedIncident={selectedIncident}
+              onSelectIncident={(inc) => setSelectedId(inc.id)}
+              center={currentZoneSettings.center}
+              zoom={currentZoneSettings.zoom}
+            />
           </div>
 
-          {/* Mapa de Leaflet */}
-          <ThermometerMap
-            incidents={filteredIncidents}
-            selectedIncident={selectedIncident}
-            onSelectIncident={(inc) => setSelectedId(inc.id)}
-            center={currentZoneSettings.center}
-            zoom={currentZoneSettings.zoom}
-          />
-
-          {/* Tarjeta flotante de incidente seleccionado */}
           {selectedIncident && (
-            <div className={styles['incident-card']}>
-              <div className={styles['incident-card-header']}>
-                <span className={mapPriorities[selectedIncident.priority].badge}>
-                  {mapPriorities[selectedIncident.priority].label}
-                </span>
-                <span style={{ fontSize: '11px', color: 'var(--text-muted)' }}>{selectedIncident.id}</span>
+            <section key={selectedIncident.id} className={styles['incident-card']} aria-labelledby="incident-title">
+              <div ref={incidentHeaderRef} className={styles['incident-card-header']}>
+                <div className={styles['incident-card-meta']}>
+                  <span className={mapPriorities[selectedIncident.priority].badge}>
+                    {mapPriorities[selectedIncident.priority].label}
+                  </span>
+                  <span>{selectedIncident.id}</span>
+                </div>
                 <button
+                  type="button"
                   className={styles['close-card-btn']}
-                  onClick={() => setSelectedId(null)}
-                  title="Cerrar detalle"
+                  onClick={closeIncident}
+                  aria-label="Cerrar detalle"
                 >
-                  <X size={16} />
+                  <X size={20} aria-hidden="true" />
                 </button>
               </div>
 
-              <h3 className={styles['incident-card-title']}>{selectedIncident.title}</h3>
-              {(() => {
-                const parts = (selectedIncident.description || '').split('[Argumento Geográfico]:');
-                const commentBody = parts[0]?.trim();
-                const geoArgument = parts[1]?.trim();
-                return (
-                  <>
-                    <p className={styles['incident-card-desc']}>
-                      {commentBody ? String.fromCharCode(34) + commentBody + String.fromCharCode(34) : selectedIncident.description}
-                    </p>
-                    {geoArgument && (
-                      <div style={{
-                        background: 'rgba(37, 99, 235, 0.12)',
-                        border: '1px solid rgba(59, 130, 246, 0.35)',
-                        borderRadius: '8px',
-                        padding: '8px 12px',
-                        fontSize: '0.8rem',
-                        color: '#93c5fd',
-                        margin: '10px 0',
-                        display: 'flex',
-                        alignItems: 'center',
-                        gap: '8px'
-                      }}>
-                        <span style={{ fontSize: '1.1rem' }}>📍</span>
-                        <div>
-                          <span style={{ fontWeight: 700, color: 'var(--text-link)', display: 'block', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                            Referencia textual por confirmar
-                          </span>
-                          <span>{geoArgument}</span>
-                        </div>
-                      </div>
-                    )}
-                  </>
-                );
-              })()}
+              <div className={styles['incident-card-body']} role="region" aria-label="Información de la mención" tabIndex={0}>
+                <h3 id="incident-title" className={styles['incident-card-title']}>{selectedIncident.title}</h3>
+                {commentBody.trim() && <p>“{commentBody.trim()}”</p>}
+                {geoArgument?.trim() && (
+                  <div className={styles['incident-evidence']}>
+                    <strong>Referencia textual por confirmar</strong>
+                    <p>{geoArgument.trim()}</p>
+                  </div>
+                )}
 
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginBottom: '10px' }}>
-                <span className="badge-tag">📍 {selectedIncident.neighborhood}</span>
-                <span className="badge-tag">{selectedIncident.category}</span>
-                <span className="badge-tag">📡 {selectedIncident.source}</span>
-                <span className="badge-blue">🔥 {selectedIncident.reportsCount} menciones capturadas</span>
+                <div className={styles['incident-tags']}>
+                  <span className="badge-tag">📍 {selectedIncident.neighborhood}</span>
+                  <span className="badge-tag">{selectedIncident.category}</span>
+                  <span className="badge-tag">📡 {selectedIncident.source}</span>
+                  <span className="badge-blue">🔥 {selectedIncident.reportsCount} menciones capturadas</span>
+                </div>
+
+                <div className={styles['incident-review']}>
+                  <p><strong>Fecha del comentario:</strong> {selectedIncident.dateTime}</p>
+                  <p><strong>Lugar mencionado:</strong> {selectedIncident.evidence_text}</p>
+                  <p>{selectedIncident.location_note}</p>
+                  <p>{selectedIncident.municipality} · {selectedIncident.municipality_explicit ? 'Neiva aparece en el comentario' : 'El municipio no aparece explícitamente en el comentario'}</p>
+                  <h4>Acciones de verificación y atención</h4>
+                  <ol>{selectedIncident.decision_support?.map(action => <li key={action}>{action}</li>)}</ol>
+                  {selectedIncident.source_url && (
+                    <a href={selectedIncident.source_url} target="_blank" rel="noopener noreferrer">Consultar comentario o publicación de origen ↗</a>
+                  )}
+                </div>
               </div>
 
-              <div className={periodStyles.review}><p><strong>Fecha del comentario:</strong> {selectedIncident.dateTime}</p><p><strong>Lugar mencionado:</strong> {selectedIncident.evidence_text}</p><p>{selectedIncident.location_note}</p><p>{selectedIncident.municipality} · {selectedIncident.municipality_explicit?'Neiva aparece en el comentario':'El municipio no aparece explícitamente en el comentario'}</p><h3>Acciones de verificación y atención</h3><ol>{selectedIncident.decision_support?.map(action=><li key={action}>{action}</li>)}</ol>{selectedIncident.source_url&&<a href={selectedIncident.source_url} target="_blank" rel="noopener noreferrer">Consultar comentario o publicación de origen ↗</a>}</div>
               <div className={styles['incident-card-footer']}>
-                <span style={{ fontSize: '12px', color: 'var(--text-secondary)' }}>
-                  Estado: <strong>{selectedIncident.status}</strong>
-                </span>
-                <Link
-                  href={selectedIncident.case_id ? '/cases/'+selectedIncident.case_id : selectedIncident.source_url || '#'}
-                  className="btn-primary"
-                  style={{ padding: '6px 14px', fontSize: '0.8125rem' }}
-                >
-                  {selectedIncident.case_id?'Ver expediente':'Consultar origen'} <ArrowUpRight size={14} />
-                </Link>
+                <span>Estado: <strong>{selectedIncident.status}</strong></span>
+                {incidentHref && (
+                  <Link
+                    href={incidentHref}
+                    className="btn-primary"
+                  >
+                    {selectedIncident.case_id ? 'Ver expediente' : 'Consultar origen'} <ArrowUpRight size={14} aria-hidden="true" />
+                  </Link>
+                )}
               </div>
-            </div>
+            </section>
           )}
         </div>
       </div>
